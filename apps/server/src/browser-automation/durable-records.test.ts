@@ -432,7 +432,7 @@ it('durably records an exact provider session and operation acknowledgement', as
   database.close()
 })
 
-it('transitions an exact ready session through destroy acknowledgement', async () => {
+it.each(['success', 'failed create', 'failed destroy'])('acknowledges %s', async (scenario) => {
   const database = new Database(':memory:')
   database.pragma('foreign_keys = ON')
   database.exec(RUST_SCHEMA_V15_SQL.browser_automation_sessions)
@@ -464,14 +464,14 @@ it('transitions an exact ready session through destroy acknowledgement', async (
     },
     operationId: randomUUID(),
     correlationId: randomUUID(),
-    attemptEpoch: 1
+    attemptEpoch: 2
   }
   records.stageSession(create, {
     callerId,
     idempotencyEpoch: randomUUID(),
     idempotencyKey: randomUUID()
   })
-  authority.mailbox.publish(create)
+  const createPending = authority.mailbox.publish(create)
   await authority.mailbox.poll({ identity, timeoutMs: 0 })
   const ready = {
     automationSessionId: sessionId,
@@ -492,48 +492,87 @@ it('transitions an exact ready session through destroy acknowledgement', async (
     updatedAtMs: now,
     expiresAtMs: now + 100_000
   }
-  records.acknowledge({
-    identity,
-    target,
+  const sessionFields = {
     automationSessionId: sessionId,
-    sessionGeneration: 1,
+    sessionGeneration: 1
+  }
+  const createFields = {
+    ...sessionFields,
     operationId: create.operationId,
     correlationId: create.correlationId,
-    attemptEpoch: 1,
-    state: 'succeeded',
-    session: ready
-  })
+    attemptEpoch: create.attemptEpoch
+  }
+  const success = { state: 'succeeded' } as const
+  const failure = { state: 'failed', errorCode: 'provider_unavailable' } as const
+  const createFailed = scenario === 'failed create'
   now += 1
-  const destroy: BrowserAutomationProviderRequest = {
-    kind: 'destroy',
+  const createAck = {
+    ...createFields,
     identity,
     target,
-    session: ready,
-    operationId: randomUUID(),
-    correlationId: randomUUID(),
-    attemptEpoch: 1
+    ...(createFailed ? failure : { ...success, session: ready })
   }
-  records.stageDestroy(destroy, callerId)
-  const pending = authority.mailbox.publish(destroy)
-  await authority.mailbox.poll({ identity, timeoutMs: 0 })
-  expect(
-    records.acknowledge({
+  expect(records.acknowledge(createAck)).toStrictEqual({
+    ...createFields,
+    navigationEpoch: 1,
+    updatedAtMs: now,
+    ...(createFailed ? failure : { ...success, result: { kind: 'empty' } })
+  })
+  expect(await createPending.completion).toStrictEqual({ kind: 'acknowledge', value: createAck })
+
+  const storedSession = database.prepare(
+    'SELECT state, updated_at_ms, terminal_at_ms FROM browser_automation_sessions WHERE automation_session_id = ?'
+  )
+  expect(storedSession.get(sessionId)).toStrictEqual({
+    state: createFailed ? 'failed' : 'ready',
+    updated_at_ms: now,
+    terminal_at_ms: createFailed ? now : null
+  })
+  if (!createFailed) {
+    expect(records.getSessionSnapshot(sessionId)).toStrictEqual({ ...ready, updatedAtMs: now })
+    now += 1
+    const destroy: BrowserAutomationProviderRequest = {
+      kind: 'destroy',
       identity,
       target,
-      automationSessionId: sessionId,
-      sessionGeneration: 1,
+      session: ready,
+      operationId: randomUUID(),
+      correlationId: randomUUID(),
+      attemptEpoch: 3
+    }
+    records.stageDestroy(destroy, callerId)
+    const destroyPending = authority.mailbox.publish(destroy)
+    await authority.mailbox.poll({ identity, timeoutMs: 0 })
+    const destroyFields = {
+      ...sessionFields,
       operationId: destroy.operationId,
       correlationId: destroy.correlationId,
-      attemptEpoch: 1,
-      state: 'succeeded'
+      attemptEpoch: destroy.attemptEpoch
+    }
+    const destroyFailed = scenario === 'failed destroy'
+    now += 1
+    const destroyAck = {
+      ...destroyFields,
+      identity,
+      target,
+      ...(destroyFailed ? failure : success)
+    }
+    expect(records.acknowledge(destroyAck)).toStrictEqual({
+      ...destroyFields,
+      navigationEpoch: 1,
+      updatedAtMs: now,
+      ...(destroyFailed ? failure : { ...success, result: { kind: 'empty' } })
     })
-  ).toMatchObject({ state: 'succeeded', result: { kind: 'empty' } })
-  expect(await pending.completion).toMatchObject({ kind: 'acknowledge' })
-  expect(
-    database
-      .prepare(`SELECT state FROM browser_automation_sessions WHERE automation_session_id = ?`)
-      .get(sessionId)
-  ).toEqual({ state: 'destroyed' })
+    expect(await destroyPending.completion).toStrictEqual({
+      kind: 'acknowledge',
+      value: destroyAck
+    })
+    expect(storedSession.get(sessionId)).toStrictEqual({
+      state: destroyFailed ? 'failed' : 'destroyed',
+      updated_at_ms: now,
+      terminal_at_ms: now
+    })
+  }
   authority.dispose()
   database.close()
 })
