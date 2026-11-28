@@ -51,15 +51,14 @@ function mutateBrowser(
   if (state.revision >= Number.MAX_SAFE_INTEGER) {
     throw new BrowserMutationError('revision_overflow', 'Application revision cannot advance')
   }
-  const next = structuredClone(state)
-  const matches = next.workspaces.flatMap((workspace) =>
-    Object.values(workspace.tabs)
+  const matches = state.workspaces.flatMap((workspace) =>
+    Object.entries(workspace.tabs)
       .filter(
-        (tab) =>
+        ([, tab]) =>
           tab.content.kind === 'browser' &&
           tab.content.metadata.browserSessionId === browserSessionId
       )
-      .map((tab) => ({ workspace, tab }))
+      .map(([tabKey, tab]) => ({ workspace, tabKey, tab }))
   )
   if (matches.length !== 1) {
     throw new BrowserMutationError(
@@ -67,9 +66,10 @@ function mutateBrowser(
       'Browser session was not found uniquely'
     )
   }
-  const { workspace, tab } = matches[0]!
-  if (tab.content.kind !== 'browser') throw new Error('Browser lookup lost its content kind')
-  const metadata = tab.content.metadata
+  const { workspace, tabKey, tab } = matches[0]!
+  const { content } = tab
+  if (content.kind !== 'browser') throw new Error('Browser lookup lost its content kind')
+  const metadata = { ...content.metadata }
   if (
     target &&
     (workspace.id !== target.workspaceId ||
@@ -83,8 +83,25 @@ function mutateBrowser(
   }
   change(metadata)
   browserSessionStateSchema.parse(projectBrowserState(metadata))
-  workspace.updatedAt = updatedAt
-  next.revision += 1
+  // The durable schema passes workspace layouts through without copying them.
+  const layouts = structuredClone(state.workspaces.map((item) => item.layout))
+  const next = {
+    ...state,
+    revision: state.revision + 1,
+    workspaces: state.workspaces.map((item, index) => {
+      const layout = layouts[index]
+      if (item !== workspace) return { ...item, layout }
+      return {
+        ...workspace,
+        layout,
+        updatedAt,
+        tabs: {
+          ...workspace.tabs,
+          [tabKey]: { ...tab, content: { ...content, metadata } }
+        }
+      }
+    })
+  }
   return durableApplicationStateSchema.parse(next)
 }
 

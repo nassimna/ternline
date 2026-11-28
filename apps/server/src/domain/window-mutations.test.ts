@@ -24,7 +24,7 @@ import {
   WorkspaceMutationError,
   type PaneLayout
 } from './workspace-mutations'
-import { navigateBrowser, BrowserMutationError } from './browser-mutations'
+import { navigateBrowser, observeBrowser, BrowserMutationError } from './browser-mutations'
 
 function fixture() {
   const windowId = randomUUID()
@@ -1007,6 +1007,58 @@ it('reopens a browser tab with a fresh session in the default partition', () => 
       correlationId: null
     }
   })
+})
+
+it('observes a browser in the second workspace and detaches both workspace layouts', () => {
+  const { state, workspaces } = fixture()
+  const unrelated = state.workspaces[0]!
+  const target = state.workspaces[1]!
+  const tabId = target.panes[target.selectedPaneId]!.selectedTabId
+  const browserSessionId = randomUUID()
+  target.layout = { kind: 'leaf', pane_id: target.selectedPaneId }
+  target.tabs[tabId]!.content = {
+    kind: 'browser',
+    metadata: { browserSessionId, url: 'https://example.com/', stateRevision: 1 }
+  }
+  const before = structuredClone(state)
+  const request = {
+    workspaceId: target.id,
+    tabId,
+    state: {
+      browserSessionId,
+      url: 'https://example.org/',
+      navigationTitle: 'Observed',
+      canBack: true,
+      canForward: false,
+      loading: false,
+      devToolsOpen: false,
+      profilePartition: 'persist:agent-workspace-default',
+      stateRevision: 2,
+      correlationId: randomUUID()
+    }
+  }
+
+  const next = observeBrowser(state, request, 5)
+
+  expect(next.revision).toBe(before.revision + 1)
+  expect(next.workspaces.map((workspace) => workspace.id)).toEqual(workspaces)
+  expect(next.workspaces[0]).toEqual(unrelated)
+  expect(next.workspaces[1]!.updatedAt).toBe(5)
+  expect(next.workspaces[1]!.tabs[tabId]!.content).toEqual({
+    kind: 'browser',
+    metadata: request.state
+  })
+  expect(next.workspaces[1]!.layout).toEqual(target.layout)
+  expect(next.workspaces[0]!.layout).not.toBe(unrelated.layout)
+  expect(next.workspaces[1]!.layout).not.toBe(target.layout)
+  expect(() => observeBrowser(next, request, 6)).toThrow(
+    expect.objectContaining({
+      name: 'BrowserMutationError',
+      code: 'browser_state_stale',
+      message: 'Browser observation revision is stale'
+    })
+  )
+  expect(state).toEqual(before)
 })
 
 it.each([false, true])(
