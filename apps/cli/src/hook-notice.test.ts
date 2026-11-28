@@ -29,6 +29,18 @@ await test('Claude hook accepts bounded stdin and does not forward transcript fi
   })
 })
 
+await test('Codex hook trims trailing whitespace after clipping the body', () => {
+  const prefix = 'a'.repeat(4095)
+  const notice = parseCodexNotice(JSON.stringify({ 'last-assistant-message': `${prefix} extra` }))
+  assert.equal(notice.body, prefix)
+})
+
+await test('Claude hook trims trailing whitespace after clipping the title', () => {
+  const prefix = 'a'.repeat(255)
+  const notice = parseClaudeNotice(JSON.stringify({ title: `${prefix} extra` }))
+  assert.equal(notice.title, prefix)
+})
+
 await test('hook payloads reject malformed or oversized input', async () => {
   assert.throws(() => parseCodexNotice('{'))
   assert.throws(() => parseCodexNotice('x'.repeat(64 * 1024 + 1)))
