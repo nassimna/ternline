@@ -19,6 +19,7 @@ function sanitize(value: string, max: number): string | undefined {
     .filter((character) => !/\p{Cc}/u.test(character))
     .slice(0, max)
     .join('')
+    .trimEnd()
   return result || undefined
 }
 
