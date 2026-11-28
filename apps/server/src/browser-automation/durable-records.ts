@@ -886,21 +886,7 @@ export class BrowserAutomationDurableRecords {
           instant,
           row.automation_session_id
         )
-      return browserAutomationOperationSnapshotSchema.parse({
-        automationSessionId: row.automation_session_id,
-        sessionGeneration: row.generation,
-        operationId: row.lifecycle_operation_id,
-        correlationId: row.lifecycle_correlation_id,
-        attemptEpoch: row.lifecycle_attempt_epoch,
-        navigationEpoch: row.navigation_epoch,
-        state: ack.state,
-        ...(ack.state === 'succeeded'
-          ? { result: { kind: 'empty' } }
-          : { errorCode: ack.errorCode }),
-        updatedAtMs: instant
-      }) as BrowserAutomationOperationSnapshot
-    }
-    if (ack.state === 'succeeded') {
+    } else if (ack.state === 'succeeded') {
       const result = ack.session
       if (
         !result ||
