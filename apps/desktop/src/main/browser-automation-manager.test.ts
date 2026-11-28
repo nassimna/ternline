@@ -579,11 +579,18 @@ describe('BrowserAutomationManager', () => {
 describe('createElectronAutomationPage', () => {
   it.each([
     { key: 'a', keyCode: 'a', modifiers: [], types: ['keyDown', 'char', 'keyUp'] },
+    { key: 'A', keyCode: 'A', modifiers: ['shift'] as const, types: ['keyDown', 'char', 'keyUp'] },
     { key: '!', keyCode: '!', modifiers: [], types: ['keyDown', 'char', 'keyUp'] },
     { key: 'space', keyCode: 'Space', modifiers: [], types: ['keyDown', 'char', 'keyUp'] },
     { key: 'Plus', keyCode: 'Plus', modifiers: [], types: ['keyDown', 'char', 'keyUp'] },
     { key: 'backspace', keyCode: 'Backspace', modifiers: [], types: ['keyDown', 'keyUp'] },
-    { key: 'a', keyCode: 'a', modifiers: ['control'] as const, types: ['keyDown', 'keyUp'] }
+    { key: 'a', keyCode: 'a', modifiers: ['control'] as const, types: ['keyDown', 'keyUp'] },
+    {
+      key: 'A',
+      keyCode: 'A',
+      modifiers: ['control', 'shift'] as const,
+      types: ['keyDown', 'keyUp']
+    }
   ])(
     'sends native events for $key with modifiers $modifiers',
     async ({ key, keyCode, modifiers, types }) => {
