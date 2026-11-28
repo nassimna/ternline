@@ -930,6 +930,18 @@ export function openTerminalTab(
   return commitChangedState(next)
 }
 
+export function browserSessionIdInUse(
+  state: DurableApplicationState,
+  browserSessionId: string
+): boolean {
+  return state.workspaces.some((workspace) =>
+    Object.values(workspace.tabs).some(
+      (tab) =>
+        tab.content.kind === 'browser' && tab.content.metadata.browserSessionId === browserSessionId
+    )
+  )
+}
+
 export function initialBrowserMetadata(
   browserSessionId: string,
   url: string,
@@ -971,15 +983,7 @@ export function openBrowserTab(
   if (state.workspaces.some((item) => item.tabs[tabId])) {
     throw new WorkspaceMutationError('duplicate_identity', 'Browser tab ID is in use')
   }
-  if (
-    state.workspaces.some((item) =>
-      Object.values(item.tabs).some(
-        (tab) =>
-          tab.content.kind === 'browser' &&
-          tab.content.metadata.browserSessionId === browserSessionId
-      )
-    )
-  ) {
+  if (browserSessionIdInUse(state, browserSessionId)) {
     throw new WorkspaceMutationError('duplicate_identity', 'Browser session ID is in use')
   }
   const next = insertTab(state, request, originalPane.tabs.length, {
@@ -1105,16 +1109,7 @@ export function splitPane(
       throw new WorkspaceMutationError('duplicate_identity', 'New tab ID is in use')
     }
   }
-  if (
-    request.content.kind === 'newBrowser' &&
-    state.workspaces.some((item) =>
-      Object.values(item.tabs).some(
-        (tab) =>
-          tab.content.kind === 'browser' &&
-          tab.content.metadata.browserSessionId === ids.browserSessionId
-      )
-    )
-  ) {
+  if (request.content.kind === 'newBrowser' && browserSessionIdInUse(state, ids.browserSessionId)) {
     throw new WorkspaceMutationError('duplicate_identity', 'Browser session ID is in use')
   }
 

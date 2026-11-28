@@ -6,7 +6,11 @@ import {
 } from '@agent-workspace/contracts'
 
 import { pruneHistory, validFocus } from './window-mutations'
-import { initialBrowserMetadata, recordFocusAfterPruning } from './workspace-mutations'
+import {
+  browserSessionIdInUse,
+  initialBrowserMetadata,
+  recordFocusAfterPruning
+} from './workspace-mutations'
 
 export interface ExactReopenTarget {
   windowId: string
@@ -104,15 +108,7 @@ export function reopenClosedTab(
       throw new RecentlyClosedError('policy_denied')
     content = { kind: 'terminal', launch: { cwd, rows: restore.rows, cols: restore.cols } }
   } else {
-    if (
-      state.workspaces.some((workspace) =>
-        Object.values(workspace.tabs).some(
-          (tab) =>
-            tab.content.kind === 'browser' &&
-            tab.content.metadata.browserSessionId === browserSessionId
-        )
-      )
-    )
+    if (browserSessionIdInUse(state, browserSessionId))
       throw new RecentlyClosedError('policy_denied')
     content = {
       kind: 'browser',

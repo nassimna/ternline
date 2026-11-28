@@ -12,7 +12,7 @@ import {
 import { projectStateToWindow } from './window-projection'
 import { projectApplicationSnapshot } from './application-projection'
 import { projectOrganization } from './organization-mutations'
-import { reopenClosedTab } from './recently-closed-mutations'
+import { RecentlyClosedError, reopenClosedTab } from './recently-closed-mutations'
 import {
   closePane,
   closeTab,
@@ -1007,6 +1007,83 @@ it('reopens a browser tab with a fresh session in the default partition', () => 
       correlationId: null
     }
   })
+})
+
+it('rejects a browser session ID in use by another workspace', () => {
+  const { state, windowId } = fixture()
+  const { id: workspaceId, selectedPaneId: paneId } = state.workspaces[0]!
+  const other = state.workspaces[1]!
+  const url = 'https://example.com/'
+  const browserSessionId = randomUUID()
+  const withOtherBrowser = openBrowserTab(
+    state,
+    { workspaceId: other.id, paneId: other.selectedPaneId, metadata: { url } },
+    randomUUID(),
+    browserSessionId,
+    2
+  )
+  const priorTabId = randomUUID()
+  const openTarget = { workspaceId, paneId, metadata: { url } }
+  const withBothBrowsers = openBrowserTab(withOtherBrowser, openTarget, priorTabId, randomUUID(), 3)
+  const closedId = randomUUID()
+  const closed = closeTab(withBothBrowsers, workspaceId, priorTabId, closedId, null, 4)
+  const before = structuredClone(closed)
+  const tabId = randomUUID()
+  const splitTarget = {
+    workspaceId,
+    targetPaneId: paneId,
+    axis: 'horizontal',
+    ratio: 0.5,
+    placement: 'after'
+  } as const
+  const splitIds = { paneId: randomUUID(), splitId: randomUUID(), tabId, browserSessionId }
+  const duplicateSession = {
+    constructor: WorkspaceMutationError,
+    code: 'duplicate_identity',
+    message: 'Browser session ID is in use'
+  }
+
+  expect(() => openBrowserTab(closed, openTarget, tabId, browserSessionId, 5)).toThrow(
+    expect.objectContaining(duplicateSession)
+  )
+  expect(() =>
+    splitPane(closed, { ...splitTarget, content: { kind: 'newBrowser', url } }, splitIds, 5)
+  ).toThrow(expect.objectContaining(duplicateSession))
+  expect(() =>
+    reopenClosedTab(
+      closed,
+      closedId,
+      {
+        windowId,
+        workspaceId,
+        paneId,
+        destinationIndex: 1,
+        expectedWindowRevision: closed.windowPlacements[0]!.revision
+      },
+      tabId,
+      browserSessionId,
+      5
+    )
+  ).toThrow(
+    expect.objectContaining({
+      constructor: RecentlyClosedError,
+      code: 'policy_denied',
+      message: 'policy denied'
+    })
+  )
+  expect(closed).toStrictEqual(before)
+  expect(closed.recentlyClosed[0]).toMatchObject({ id: closedId, priorTabId })
+
+  const terminalSplit = splitPane(
+    closed,
+    {
+      ...splitTarget,
+      content: { kind: 'newTerminal', launch: { cwd: '/tmp', rows: 24, cols: 80 } }
+    },
+    splitIds,
+    5
+  )
+  expect(terminalSplit.workspaces[0]!.tabs[tabId]!.content.kind).toBe('terminal')
 })
 
 it('observes a browser in the second workspace and detaches both workspace layouts', () => {
