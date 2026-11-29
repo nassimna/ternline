@@ -412,6 +412,54 @@ it.each([
   expect(closed).toEqual(before)
 })
 
+it('records the selected workspace owner and the restored destination across windows', () => {
+  const { state, windowId } = fixture()
+  const source = state.workspaces[0]!
+  const destination = state.workspaces[1]!
+  const sourcePane = source.panes[source.selectedPaneId]!
+  const closedId = randomUUID()
+  const replacementId = randomUUID()
+  const closed = closeTab(state, source.id, sourcePane.selectedTabId, closedId, replacementId, 2)
+  const destinationWindowId = randomUUID()
+  const twoWindows = createWindowPlacement(closed, {
+    sourceWindowId: windowId,
+    sourceRevision: closed.windowPlacements[0]!.revision,
+    workspaceId: destination.id,
+    windowId: destinationWindowId,
+    label: 'Second'
+  })
+  const input = durableApplicationStateSchema.parse({
+    ...twoWindows,
+    selectedWorkspaceId: source.id,
+    workspaceSelection: [source.id],
+    focusHistory: { entries: [], cursor: 0 }
+  })
+  expect(input.focusedWindowId).toBe(destinationWindowId)
+
+  const target = {
+    windowId: destinationWindowId,
+    workspaceId: destination.id,
+    paneId: destination.selectedPaneId,
+    destinationIndex: 1,
+    expectedWindowRevision: input.windowPlacements[1]!.revision
+  }
+  const restoredId = randomUUID()
+  const restored = reopenClosedTab(input, closedId, target, restoredId, randomUUID(), 3)
+
+  expect(restored.focusHistory).toEqual({
+    entries: [
+      { windowId, workspaceId: source.id, paneId: sourcePane.id, tabId: replacementId },
+      {
+        windowId: destinationWindowId,
+        workspaceId: destination.id,
+        paneId: destination.selectedPaneId,
+        tabId: restoredId
+      }
+    ],
+    cursor: 1
+  })
+})
+
 it('moves one workspace, fences revisions, focuses only hosted windows, and rehomes on close', () => {
   const { state, windowId, workspaces } = fixture()
   const secondWindow = randomUUID()

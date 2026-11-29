@@ -15,15 +15,17 @@ function field(value: unknown, names: string[]): string | undefined {
 }
 
 function sanitize(value: string, max: number): string | undefined {
-  let result = ''
+  const trimmed = value.replace(/\p{Cc}/gu, '').trim()
+  if (trimmed.length <= max) return trimmed || undefined
+
+  let end = 0
   let kept = 0
-  for (const character of value.trim()) {
-    if (/\p{Cc}/u.test(character)) continue
-    result += character
+  for (const character of trimmed) {
+    end += character.length
     kept += 1
     if (kept === max) break
   }
-  return result.trimEnd() || undefined
+  return trimmed.slice(0, end).trimEnd() || undefined
 }
 
 function parsePayload(raw: string): unknown {
