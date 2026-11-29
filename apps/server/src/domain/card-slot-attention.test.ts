@@ -319,6 +319,45 @@ describe('process-local card slots and attention', () => {
     ])
   })
 
+  it('allows unchanged attention at the revision ceiling and rejects changes', () => {
+    const state = fixture()
+    let installedState = state
+    const service = new CardSlotAttentionService(() => installedState)
+    const cached = service.getAttention({ workspaceId })
+    cached.revision = Number.MAX_SAFE_INTEGER
+    const attention = { ...cached }
+    const events: CardSlotAttentionEvent[] = []
+    service.subscribe((event) => events.push(event))
+
+    const candidate = { ...state, revision: state.revision + 1 }
+    expect(service.projectAcknowledged(candidate, workspaceId)).toEqual({
+      revision: Number.MAX_SAFE_INTEGER,
+      attention
+    })
+    expect(events).toEqual([])
+
+    const changedCandidate = {
+      ...candidate,
+      notifications: state.notifications.map((notification) =>
+        notification.id === errorId ? { ...notification, readAt: 3 } : notification
+      )
+    }
+    const overflow = {
+      code: 'revision_out_of_range',
+      message: 'The workspace attention revision cannot be incremented safely'
+    }
+    expect(() => service.projectAcknowledged(changedCandidate, workspaceId)).toThrowError(
+      expect.objectContaining(overflow)
+    )
+    expect(events).toEqual([])
+    expect(service.installedApplicationRevision).toBe(state.revision)
+
+    installedState = changedCandidate
+    expect(() => service.refreshAttention()).toThrowError(expect.objectContaining(overflow))
+    expect(events).toEqual([])
+    expect(service.installedApplicationRevision).toBe(state.revision)
+  })
+
   it('accepts a complete v2 replacement through the strict GET lookup', () => {
     const state = fixture()
     const service = new CardSlotAttentionService(() => state)
