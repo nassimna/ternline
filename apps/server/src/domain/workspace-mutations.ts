@@ -225,17 +225,26 @@ function isValidTabFocus(state: DurableApplicationState, target: FocusTarget): b
   )
 }
 
-function changedPlacement(
-  before: DurableApplicationState['windowPlacements'][number],
-  after: DurableApplicationState['windowPlacements'][number]
-): boolean {
-  return (
-    before.label !== after.label ||
-    before.hostingState !== after.hostingState ||
-    before.focusedWorkspaceId !== after.focusedWorkspaceId ||
-    before.workspaceIds.length !== after.workspaceIds.length ||
-    before.workspaceIds.some((id, index) => id !== after.workspaceIds[index])
-  )
+function advanceChangedWindowRevisions(
+  state: DurableApplicationState,
+  next: DurableApplicationState
+): void {
+  for (const placement of next.windowPlacements) {
+    const previous = state.windowPlacements.find((item) => item.id === placement.id)
+    if (!previous) continue
+
+    const changed =
+      previous.label !== placement.label ||
+      previous.hostingState !== placement.hostingState ||
+      previous.focusedWorkspaceId !== placement.focusedWorkspaceId ||
+      previous.workspaceIds.length !== placement.workspaceIds.length ||
+      previous.workspaceIds.some((id, index) => id !== placement.workspaceIds[index])
+    if (!changed) continue
+    if (previous.revision >= Number.MAX_SAFE_INTEGER) {
+      throw new WorkspaceMutationError('revision_overflow', 'Window revision cannot advance')
+    }
+    placement.revision = previous.revision + 1
+  }
 }
 
 /** Closes one workspace and repairs the placement, focus, and selection graph. */
@@ -308,15 +317,7 @@ export function closeWorkspace(
 
   reconcileTabFocus(next, previousFocus)
 
-  for (const placement of next.windowPlacements) {
-    const previous = state.windowPlacements.find((item) => item.id === placement.id)
-    if (previous && changedPlacement(previous, placement)) {
-      if (previous.revision >= Number.MAX_SAFE_INTEGER) {
-        throw new WorkspaceMutationError('revision_overflow', 'Window revision cannot advance')
-      }
-      placement.revision = previous.revision + 1
-    }
-  }
+  advanceChangedWindowRevisions(state, next)
   return commitChangedState(next)
 }
 
@@ -421,15 +422,7 @@ export function closeSelectedWorkspaces(
   selectedPlacement.focusedWorkspaceId = next.selectedWorkspaceId
   reconcileTabFocus(next, previousFocus)
   reconcileLegacyLimit(state, next)
-  for (const placement of next.windowPlacements) {
-    const previous = state.windowPlacements.find((item) => item.id === placement.id)
-    if (previous && changedPlacement(previous, placement)) {
-      if (placement.revision >= Number.MAX_SAFE_INTEGER) {
-        throw new WorkspaceMutationError('revision_overflow', 'Window revision cannot advance')
-      }
-      placement.revision += 1
-    }
-  }
+  advanceChangedWindowRevisions(state, next)
   return commitChangedState(next)
 }
 
@@ -1308,15 +1301,7 @@ export function replaceWorkspaceSelection(
   next.focusedWindowId = placement.id
   placement.focusedWorkspaceId = focusedWorkspaceId
   reconcileTabFocus(next, previousFocus)
-  for (const window of next.windowPlacements) {
-    const previous = state.windowPlacements.find((item) => item.id === window.id)
-    if (previous && changedPlacement(previous, window)) {
-      if (window.revision >= Number.MAX_SAFE_INTEGER) {
-        throw new WorkspaceMutationError('revision_overflow', 'Window revision cannot advance')
-      }
-      window.revision += 1
-    }
-  }
+  advanceChangedWindowRevisions(state, next)
   return commitChangedState(next)
 }
 
