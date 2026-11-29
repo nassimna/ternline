@@ -73,12 +73,10 @@ export class ActionRegistry {
   public list(input: unknown, epoch: string) {
     const params = actionListParamsSchema.parse(input)
     const now = this.now()
-    if (params.cursor) {
-      const requested = this.cursors.get(params.cursor)
-      if (requested && requested.expiresAt <= now) {
-        this.cursors.delete(params.cursor)
-        throw new ActionRegistryError('cursor_expired')
-      }
+    const cursor = params.cursor ? this.cursors.get(params.cursor) : undefined
+    if (params.cursor && cursor && cursor.expiresAt <= now) {
+      this.cursors.delete(params.cursor)
+      throw new ActionRegistryError('cursor_expired')
     }
     for (const [token, entry] of this.cursors) {
       if (entry.expiresAt > now) break
@@ -86,9 +84,8 @@ export class ActionRegistry {
     }
     let offset = 0
     if (params.cursor) {
-      const cursor = this.cursors.get(params.cursor)
-      this.cursors.delete(params.cursor)
       if (
+        !this.cursors.delete(params.cursor) ||
         !cursor ||
         cursor.revision !== REGISTRY_REVISION ||
         cursor.epoch !== epoch ||
