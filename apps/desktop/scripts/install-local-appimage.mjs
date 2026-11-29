@@ -67,6 +67,9 @@ export async function installLocalAppImage({
   const desktopEntry = join(dataHome, 'applications', `${APPLICATION_ID}.desktop`)
   const desktopEntryContent = createDesktopEntry(installedAppImage)
 
+  await assertRegularSource(sourceAppImage)
+  await assertRegularSource(sourceIcon)
+
   await Promise.all([
     mkdir(applicationDirectory, { recursive: true }),
     mkdir(dirname(installedIcon), { recursive: true }),
@@ -116,11 +119,15 @@ function resolveRequiredPath(value, label) {
   return resolve(value)
 }
 
-async function atomicCopyRegularFile(source, destination, mode) {
+async function assertRegularSource(source) {
   const sourceInfo = await lstat(source)
   if (!sourceInfo.isFile() || sourceInfo.isSymbolicLink()) {
     throw new Error(`Source must be a regular file: ${source}`)
   }
+}
+
+async function atomicCopyRegularFile(source, destination, mode) {
+  await assertRegularSource(source)
 
   const temporary = temporaryPath(destination)
   let sourceHandle
