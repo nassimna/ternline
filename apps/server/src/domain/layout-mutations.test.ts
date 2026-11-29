@@ -11,8 +11,12 @@ import {
   planLayoutApplication,
   saveLayout
 } from './layout-mutations'
-import { setWorkspacePinned } from './organization-mutations'
-import { initialBrowserMetadata, WorkspaceMutationError } from './workspace-mutations'
+import { deleteGroup, moveGroup, setWorkspacePinned } from './organization-mutations'
+import {
+  createWorkspace,
+  initialBrowserMetadata,
+  WorkspaceMutationError
+} from './workspace-mutations'
 
 function fixture() {
   const windowId = randomUUID()
@@ -92,6 +96,49 @@ it('advances the revision once when deleting a layout or pinning a workspace', (
     workspacePins: [state.selectedWorkspaceId]
   })
   expect(state).toStrictEqual(before)
+})
+
+it('keeps group orders aligned with array positions after moving and deleting groups', () => {
+  const { state: initial } = fixture()
+  const workspaceId = initial.selectedWorkspaceId
+  const otherWorkspaceId = randomUUID()
+  const state = createWorkspace(
+    initial,
+    {
+      name: 'Other',
+      workingDirectory: '/tmp',
+      initialTerminal: { cwd: '/tmp', rows: 24, cols: 80 }
+    },
+    { workspaceId: otherWorkspaceId, paneId: randomUUID(), tabId: randomUUID() },
+    3
+  )
+  const first = { id: randomUUID(), name: 'First', collapsed: false, order: 0 }
+  const second = { id: randomUUID(), name: 'Second', collapsed: true, order: 1 }
+  const third = { id: randomUUID(), name: 'Third', collapsed: false, order: 2 }
+  state.workspaceGroups = [first, second, third]
+  state.workspaceGroupAssignments = { [workspaceId]: first.id, [otherWorkspaceId]: second.id }
+  const before = durableApplicationStateSchema.parse(state)
+
+  const moved = moveGroup(state, third.id, 0)
+  expect(moved).toStrictEqual({
+    ...before,
+    revision: before.revision + 1,
+    workspaceGroups: [
+      { ...third, order: 0 },
+      { ...first, order: 1 },
+      { ...second, order: 2 }
+    ]
+  })
+  const beforeDelete = structuredClone(moved)
+
+  expect(deleteGroup(moved, first.id)).toStrictEqual({
+    ...beforeDelete,
+    revision: beforeDelete.revision + 1,
+    workspaceGroups: [{ ...third, order: 0 }, second],
+    workspaceGroupAssignments: { [otherWorkspaceId]: second.id }
+  })
+  expect(state).toStrictEqual(before)
+  expect(moved).toStrictEqual(beforeDelete)
 })
 
 it('rejects layout deletion and workspace pinning at the revision ceiling', () => {

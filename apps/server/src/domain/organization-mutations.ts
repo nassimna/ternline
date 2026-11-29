@@ -42,6 +42,12 @@ function groupIndex(state: DurableApplicationState, groupId: string): number {
   return index
 }
 
+function updateGroupOrders(groups: DurableApplicationState['workspaceGroups']): void {
+  groups.forEach((group, order) => {
+    group.order = order
+  })
+}
+
 /** Pin membership is ordered by the first successful pin, as in Rust. */
 export function setWorkspacePinned(
   state: DurableApplicationState,
@@ -102,9 +108,7 @@ export function deleteGroup(
   const index = groupIndex(state, groupId)
   const next = structuredClone(state)
   next.workspaceGroups.splice(index, 1)
-  next.workspaceGroups.forEach((group, order) => {
-    group.order = order
-  })
+  updateGroupOrders(next.workspaceGroups)
   next.workspaceGroupAssignments = Object.fromEntries(
     Object.entries(next.workspaceGroupAssignments).filter(([, assigned]) => assigned !== groupId)
   )
@@ -124,9 +128,7 @@ export function moveGroup(
   const next = structuredClone(state)
   const [group] = next.workspaceGroups.splice(sourceIndex, 1)
   next.workspaceGroups.splice(destinationIndex, 0, group!)
-  next.workspaceGroups.forEach((item, order) => {
-    item.order = order
-  })
+  updateGroupOrders(next.workspaceGroups)
   return commitParsedState(next)
 }
 
