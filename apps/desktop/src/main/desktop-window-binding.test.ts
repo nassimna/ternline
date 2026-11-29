@@ -14,19 +14,33 @@ describe('DesktopWindowBinding', () => {
     }
     const binding = new DesktopWindowBinding(stateController as never)
     const browserViews = { dispose: vi.fn() }
+    const client = {} as never
+    const otherViews = {} as never
+    const otherDispose = vi.fn().mockResolvedValue(undefined)
     expect(() => binding.browserViews).toThrow('not ready')
-    binding.replaceReady({} as never, browserViews as never, () => {
+    binding.replaceReady(client, browserViews as never, () => {
       order.push('renderer')
       return Promise.resolve()
     })
+    expect(() => binding.replaceReady({} as never, otherViews, otherDispose)).toThrow(
+      new Error('Window renderer is already bound')
+    )
+    expect(() => binding.replaceNodeExclusive(otherViews, otherDispose)).toThrow(
+      new Error('Window renderer is already bound')
+    )
     expect(binding.isNodeExclusive).toBe(false)
     expect(binding.browserViews).toBe(browserViews)
-    expect(() => binding.replaceReady({} as never, browserViews as never, vi.fn())).toThrow(
-      'already bound'
-    )
+    expect(binding.client).toBe(client)
 
     await binding.dispose()
     await binding.dispose()
+    expect(() => binding.replaceReady({} as never, otherViews, otherDispose)).toThrow(
+      new Error('Window binding is disposed')
+    )
+    expect(() => binding.replaceNodeExclusive(otherViews, otherDispose)).toThrow(
+      new Error('Window binding is disposed')
+    )
+    expect(otherDispose).not.toHaveBeenCalled()
     expect(order).toEqual(['renderer', 'clear-client', 'state'])
     expect(stateController.dispose).toHaveBeenCalledOnce()
   })
@@ -36,20 +50,23 @@ describe('DesktopWindowBinding', () => {
     const binding = new DesktopWindowBinding(stateController as never)
     const browserViews = { dispose: vi.fn() }
     const dispose = vi.fn().mockResolvedValue(undefined)
+    const otherViews = {} as never
+    const otherDispose = vi.fn().mockResolvedValue(undefined)
 
     binding.replaceNodeExclusive(browserViews as never, dispose)
+    expect(() => binding.replaceReady({} as never, otherViews, otherDispose)).toThrow(
+      new Error('Window renderer is already bound')
+    )
+    expect(() => binding.replaceNodeExclusive(otherViews, otherDispose)).toThrow(
+      new Error('Window renderer is already bound')
+    )
     expect(binding.isNodeExclusive).toBe(true)
     expect(binding.browserViews).toBe(browserViews)
     expect(() => binding.client).toThrow('Node-exclusive window has no Rust client')
-    expect(() => binding.replaceReady({} as never, browserViews as never, dispose)).toThrow(
-      'already bound'
-    )
-    expect(() => binding.replaceNodeExclusive(browserViews as never, dispose)).toThrow(
-      'already bound'
-    )
 
     await binding.clearReady()
     expect(dispose).toHaveBeenCalledOnce()
+    expect(otherDispose).not.toHaveBeenCalled()
     expect(stateController.clearClient).toHaveBeenCalledOnce()
     expect(binding.isNodeExclusive).toBe(false)
     expect(() => binding.browserViews).toThrow('not ready')
