@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
-import { constants } from 'node:fs'
-import { access, stat } from 'node:fs/promises'
+import { access, constants } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 
 import type {
@@ -42,7 +42,10 @@ async function executablePath(
     for (const directory of searchPath.split(delimiter).filter(Boolean)) {
       const candidate = join(directory, command)
       try {
-        await access(candidate, constants.X_OK)
+        const canExecute = await new Promise<boolean>((resolve) => {
+          access(candidate, constants.X_OK, (error) => resolve(error === null))
+        })
+        if (!canExecute) continue
         if ((await stat(candidate)).isFile()) return candidate
       } catch {
         // Continue through the bounded, whitelisted candidates.
