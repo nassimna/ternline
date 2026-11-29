@@ -214,7 +214,7 @@ async function writeRawTarFile(output: FileHandle, file: RawRecoveryFile): Promi
     ) {
       throw new Error('Recovery source changed before export')
     }
-    const buffer = Buffer.allocUnsafe(64 * 1024)
+    const buffer = Buffer.allocUnsafe(Math.min(Number(file.size), 1024 * 1024))
     let position = 0n
     while (position < file.size) {
       const length = Number(
