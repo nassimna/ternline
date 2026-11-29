@@ -2637,18 +2637,12 @@ export class ApplicationStateStore {
       this.database
         .prepare(
           `UPDATE idempotency_results SET result_json = NULL
-           WHERE namespace = ? AND epoch = ? AND sequence NOT IN (
+           WHERE sequence IN (
              SELECT sequence FROM idempotency_results WHERE namespace = ? AND epoch = ?
-             AND result_json IS NOT NULL ORDER BY completed_at_ms DESC, sequence DESC LIMIT ?
+             AND result_json IS NOT NULL ORDER BY completed_at_ms DESC, sequence DESC LIMIT -1 OFFSET ?
            )`
         )
-        .run(
-          namespace,
-          request.idempotencyEpoch,
-          namespace,
-          request.idempotencyEpoch,
-          IDEMPOTENCY_RESULT_RETENTION
-        )
+        .run(namespace, request.idempotencyEpoch, IDEMPOTENCY_RESULT_RETENTION)
       return result
     })
     return transaction.immediate()
