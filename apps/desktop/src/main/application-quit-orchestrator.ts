@@ -14,7 +14,6 @@ const CLEANUP_FAILURE_MESSAGE = '[shutdown] application cleanup failed'
 
 export class ApplicationQuitOrchestrator {
   private cleanupOperation: Promise<void> | undefined
-  private finalQuitRequested = false
   private state: QuitState = 'idle'
 
   public constructor(private readonly options: ApplicationQuitOrchestratorOptions) {}
@@ -70,8 +69,7 @@ export class ApplicationQuitOrchestrator {
     event.preventDefault()
     void this.prepare()
       .then(() => {
-        if (this.finalQuitRequested || this.state !== 'clean') return
-        this.finalQuitRequested = true
+        if (this.state !== 'clean') return
         this.state = 'finalizing'
         this.options.quit()
       })

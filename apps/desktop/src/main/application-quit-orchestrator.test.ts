@@ -27,6 +27,10 @@ describe('ApplicationQuitOrchestrator', () => {
     })
     const first = { preventDefault: vi.fn() }
     const concurrent = { preventDefault: vi.fn() }
+    const final = { preventDefault: vi.fn() }
+    finalQuit.mockImplementation(() => {
+      orchestrator.beforeQuit(final)
+    })
 
     orchestrator.beforeQuit(first)
     orchestrator.beforeQuit(concurrent)
@@ -35,9 +39,9 @@ describe('ApplicationQuitOrchestrator', () => {
     expect(orchestrator.isQuitStarted()).toBe(true)
 
     cleanup.resolve(undefined)
-    await vi.waitFor(() => expect(finalQuit).toHaveBeenCalledOnce())
-    orchestrator.beforeQuit({ preventDefault: vi.fn() })
+    await orchestrator.prepare()
     expect(finalQuit).toHaveBeenCalledOnce()
+    expect(final.preventDefault).not.toHaveBeenCalled()
   })
 
   it('retains the last window while cleanup is pending and allows it to close only after cleanup', async () => {
