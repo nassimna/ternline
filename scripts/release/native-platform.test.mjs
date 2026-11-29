@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
@@ -33,6 +34,54 @@ test('CI retains Node quality gates while release owns native packaging', async 
     assert.ok(release.includes(manifest))
   }
   assert.doesNotMatch(release, /cargo|rustup|build:service/u)
+})
+
+test('Node preview verifier checks containment under a symlinked parent', async (t) => {
+  const directory = await mkdtemp(resolve(tmpdir(), 'node-preview-'))
+  t.after(() => rm(directory, { force: true, recursive: true }))
+  const parent = resolve(directory, 'parent')
+  const runtime = resolve(parent, 'runtime')
+  const manifest = { kind: 'agent-workspace-node-linux-x64', nodeVersion: '22.23.5' }
+  const files = {
+    nodeSha256: 'bin/node',
+    serverSha256: 'server/dist/bin.mjs',
+    enrollmentSha256: 'server/dist/credential-enroll.mjs',
+    recoverySha256: 'server/dist/recovery-export.mjs',
+    exchangeSha256: 'server/dist/rename-exchange.node',
+    sealSha256: 'server/dist/seal-executable.node',
+    cliSha256: 'bin/agent-workspace-node.mjs',
+    licenseSha256: 'licenses/Node-LICENSE'
+  }
+  for (const [key, name] of Object.entries(files)) {
+    const file = resolve(runtime, name)
+    const contents = name === 'bin/node' ? '#!/bin/sh\necho v22.23.5\n' : name
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, contents)
+    manifest[key] = createHash('sha256').update(contents).digest('hex')
+  }
+  await chmod(resolve(runtime, 'bin/node'), 0o700)
+  await writeFile(resolve(runtime, 'manifest.json'), JSON.stringify(manifest))
+
+  const verifier = resolve(repositoryDirectory, 'scripts/release/verify-node-preview.mjs')
+  const verify = (path) => execFileAsync(process.execPath, [verifier, path])
+  const verified = /Packaged Node executable, server, CLI, and native addons verified/u
+  const escaped = /packaged Node runtime link escapes its root: bin\/node/u
+  assert.match((await verify(runtime)).stdout, verified)
+
+  const runtimeLink = resolve(parent, 'runtime-link')
+  await symlink(runtime, runtimeLink, 'dir')
+  await assert.rejects(verify(runtimeLink), escaped)
+
+  const parentLink = resolve(directory, 'parent-link')
+  await symlink(parent, parentLink, 'dir')
+  const aliasedRuntime = resolve(parentLink, 'runtime')
+  assert.match((await verify(aliasedRuntime)).stdout, verified)
+
+  const bin = resolve(runtime, 'bin')
+  const outsideBin = resolve(parent, 'outside-bin')
+  await rename(bin, outsideBin)
+  await symlink(outsideBin, bin, 'dir')
+  await assert.rejects(verify(aliasedRuntime), escaped)
 })
 
 test('Linux package workflows retain default lanes and add one software-rendered AppImage lane', async () => {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile, lstat, realpath } from 'node:fs/promises'
-import { join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 if (!process.argv[2]) throw new Error('packaged Node runtime path is required')
@@ -20,9 +20,10 @@ const required = {
   cliSha256: 'bin/agent-workspace-node.mjs',
   licenseSha256: 'licenses/Node-LICENSE'
 }
+const comparisonRoot = join(await realpath(dirname(root)), basename(root))
 for (const [key, name] of Object.entries(required)) {
   const path = join(root, name)
-  const inside = relative(root, await realpath(path))
+  const inside = relative(comparisonRoot, await realpath(path))
   if (inside === '..' || inside.startsWith(`..${sep}`)) {
     throw new Error(`packaged Node runtime link escapes its root: ${name}`)
   }
