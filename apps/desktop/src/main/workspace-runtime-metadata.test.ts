@@ -71,6 +71,17 @@ describe('workspace runtime metadata', () => {
     })
   })
 
+  it('preserves branch and file status when Git reports stashes', async () => {
+    const stdout = '# branch.oid abc123\n# branch.head main\n# stash 1\n? untracked.txt\n'
+
+    await expect(
+      resolveWorkspaceRuntimeMetadata('/repo', () => Promise.resolve(stdout))
+    ).resolves.toEqual({
+      gitBranch: 'main',
+      gitStatus: { ...clean, clean: false, untracked: true }
+    })
+  })
+
   it.each([
     '# branch.head  branch\n',
     '# branch.head branch \n',

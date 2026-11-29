@@ -118,7 +118,8 @@ function parseGitStatus(stdout: string): Pick<WorkspaceRuntimeMetadata, 'gitBran
       line !== '' &&
       !line.startsWith('# branch.oid ') &&
       !line.startsWith('# branch.head ') &&
-      !line.startsWith('# branch.upstream ')
+      !line.startsWith('# branch.upstream ') &&
+      !/^# stash \d+$/u.test(line)
     ) {
       throw new Error('Unknown Git status record')
     }
