@@ -2,7 +2,7 @@ import { createHash, type Hash } from 'node:crypto'
 
 import Database from 'better-sqlite3'
 
-function field(hash: Hash, value: unknown): void {
+function field(hash: Hash, header: Buffer, value: unknown): void {
   let tag: string
   let bytes: Buffer
   if (value === null) {
@@ -24,9 +24,10 @@ function field(hash: Hash, value: unknown): void {
   } else {
     throw new Error('SQLite value cannot be fingerprinted')
   }
-  const length = Buffer.allocUnsafe(8)
-  length.writeBigUInt64BE(BigInt(bytes.length))
-  hash.update(tag).update(length).update(bytes)
+  header[0] = tag.charCodeAt(0)
+  header.writeBigUInt64BE(BigInt(bytes.length), 1)
+  hash.update(header)
+  if (bytes.length !== 0) hash.update(bytes)
 }
 
 /** Canonical enough for fail-closed equality: schema and every stored row, including row IDs. */
@@ -36,13 +37,14 @@ export function logicalDatabaseDigest(path: string): string {
     database.pragma('query_only = ON')
     database.defaultSafeIntegers()
     const hash = createHash('sha256').update('agent-workspace-sqlite-logical-v1\0')
+    const header = Buffer.allocUnsafe(9)
     const schema = database
       .prepare('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')
       .raw(true)
       .all() as unknown[][]
     for (const entry of schema) {
       hash.update('schema\0')
-      for (const value of entry) field(hash, value)
+      for (const value of entry) field(hash, header, value)
     }
     const tables = database
       .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -54,7 +56,7 @@ export function logicalDatabaseDigest(path: string): string {
     )
     for (const { name } of tables) {
       hash.update('table\0')
-      field(hash, name)
+      field(hash, header, name)
       const quoted = `"${name.replaceAll('"', '""')}"`
       const withoutRowid = tableKinds.get(name)
       if (withoutRowid === undefined) throw new Error('SQLite table kind cannot be fingerprinted')
@@ -73,7 +75,7 @@ export function logicalDatabaseDigest(path: string): string {
           : database.prepare(`SELECT "${rowid}", * FROM ${quoted} ORDER BY "${rowid}"`)
       for (const row of rows.raw(true).iterate() as Iterable<unknown[]>) {
         hash.update('row\0')
-        for (const value of row) field(hash, value)
+        for (const value of row) field(hash, header, value)
       }
     }
     return hash.digest('hex')
