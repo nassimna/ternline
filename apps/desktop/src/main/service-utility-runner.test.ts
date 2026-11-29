@@ -62,6 +62,21 @@ describe('ServiceUtilityRunner', () => {
     )
   })
 
+  it('resolves with undefined when the schema returns undefined', async () => {
+    const fixture = createUtilityChild()
+    const runner = new ServiceUtilityRunner('/service', {
+      spawnProcess: () => fixture.child
+    })
+    const parse = vi.fn(() => undefined)
+
+    const result = runner.run([], { parse })
+    fixture.stdout.write('{"value":2}\n')
+    fixture.exit(0)
+
+    await expect(result).resolves.toBeUndefined()
+    expect(parse).toHaveBeenCalledExactlyOnceWith({ value: 2 })
+  })
+
   it('rejects nonzero exits, extra output, and bounded timeouts without exposing stderr', async () => {
     const failedFixture = createUtilityChild()
     const failed = new ServiceUtilityRunner('/service', {
