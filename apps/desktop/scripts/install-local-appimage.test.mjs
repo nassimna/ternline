@@ -110,6 +110,24 @@ test('installs and atomically updates the AppImage, icon, and desktop entry', as
   })
 })
 
+test('preserves the installed AppImage when the upgrade icon is missing', async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const appImagePath = join(directory, 'app.AppImage')
+    const iconPath = join(directory, 'icon.png')
+    const dataHome = join(directory, 'data')
+    await writeFile(appImagePath, 'appimage-v1')
+    await writeFile(iconPath, 'icon')
+    const installed = await installLocalAppImage({ appImagePath, iconPath, dataHome })
+
+    await writeFile(appImagePath, 'appimage-v2')
+    await assert.rejects(
+      installLocalAppImage({ appImagePath, iconPath: join(directory, 'missing.png'), dataHome }),
+      { code: 'ENOENT' }
+    )
+    assert.equal(await readFile(installed.appImage, 'utf8'), 'appimage-v1')
+  })
+})
+
 test('installs a self-contained Node CLI and preserves shell arguments', async () => {
   await withTemporaryDirectory(async (directory) => {
     const runtime = join(directory, 'runtime')
