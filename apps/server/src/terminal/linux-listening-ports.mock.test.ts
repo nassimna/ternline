@@ -104,3 +104,35 @@ it.skipIf(process.platform !== 'linux')(
     expect(peakDescriptors).toBe(1)
   }
 )
+
+it.skipIf(process.platform !== 'linux')(
+  'matches each PID with shared tables and observes IPv6 table changes',
+  async () => {
+    const tcp = [
+      'header',
+      '0: 00000000:0FA0 00000000:0000 0A 0 0 0 0 0 100',
+      '1: 00000000:0FA1 00000000:0000 0A 0 0 0 0 0 101',
+      '2: 00000000:0FA2 00000000:0000 0A 0 0 0 0 0 102'
+    ].join('\n')
+    let changedPort = 5001
+    fs.readdir.mockImplementation((path: string) =>
+      Promise.resolve(path === '/proc' ? ['42', '43', '44'] : ['0'])
+    )
+    fs.readFile.mockImplementation((path: string) => {
+      const pid = Number(path.split('/')[2])
+      if (path.endsWith('/stat')) return Promise.resolve(`${pid} (shell) S ${pid === 42 ? 1 : 42}`)
+      if (path.endsWith('/tcp')) return Promise.resolve(tcp)
+      const port = pid === 44 ? changedPort : 5000
+      return Promise.resolve(
+        `header\n0: ${'0'.repeat(32)}:${port.toString(16)} ${'0'.repeat(32)}:0000 0A 0 0 0 0 0 100`
+      )
+    })
+    fs.readlink.mockImplementation((path: string) =>
+      Promise.resolve(path === '/proc/43/fd/0' ? 'socket:[101]' : 'socket:[100]')
+    )
+
+    expect(await linuxListeningPorts(42)).toEqual([4001, 5000, 5001])
+    changedPort = 5002
+    expect(await linuxListeningPorts(42)).toEqual([4001, 5000, 5002])
+  }
+)
