@@ -12,9 +12,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 
-import { DiagnosticService, createSafeConfigurationSummary } from './diagnostic-service'
+import {
+  ACTIVE_LOG_FILENAME,
+  DiagnosticService,
+  createSafeConfigurationSummary
+} from './diagnostic-service'
 import { redact } from './redact'
 import { RotatingDiagnosticLog } from './rotating-log'
+
+interface ExportedBundle {
+  format: string
+  manifest: { totalTruncations: number }
+  entries: {
+    'configuration-summary.json'?: Record<string, unknown>
+    'logs/service.json'?: unknown[]
+  }
+}
 
 const dirs: string[] = []
 afterEach(() => {
@@ -75,11 +88,7 @@ it('previews an allowlisted bundle and exports the exact approved content once',
   const bytes = readFileSync(destination)
   expect(result).toEqual({ path: destination, bytes: bytes.length })
   expect(lstatSync(destination).mode & 0o077).toBe(0)
-  const bundle = JSON.parse(bytes.toString()) as {
-    format: string
-    manifest: { totalTruncations: number }
-    entries: Record<string, Record<string, unknown>>
-  }
+  const bundle = JSON.parse(bytes.toString()) as ExportedBundle
   expect(bundle.format).toBe('agent-workspace-diagnostic-bundle-v1')
   expect(bundle.manifest.totalTruncations).toBe(0)
   const config = bundle.entries['configuration-summary.json']
@@ -110,6 +119,60 @@ it('consumes mismatched approval, exports the approved snapshot, and rejects exi
   const current = service.preview()
   expect(() => service.export(destination, current)).toThrow('already exists')
   expect(readFileSync(destination, 'utf8')).not.toContain('New event')
+})
+
+it.each([128, 129])('exports the latest 128 nonempty lines from %i records in order', (count) => {
+  const { directory, service } = fixture()
+  const records = Array.from({ length: 126 }, (_, index) => ({ index, message: 'café' }))
+  const retained = [...records.map((record) => JSON.stringify(record)), ' \t', 'plain text']
+  const older = count === 129 ? ['{"index":-1}'] : []
+  const log = [...older, '', ...retained, ''].join('\n\n')
+  writeFileSync(join(directory, ACTIVE_LOG_FILENAME), log, { mode: 0o600 })
+
+  const destination = join(directory, 'bundle.json')
+  service.export(destination, service.preview())
+  const bundle = JSON.parse(readFileSync(destination, 'utf8')) as ExportedBundle
+  expect(bundle.entries['logs/service.json']).toEqual([
+    ...records,
+    { message: ' \t' },
+    { message: 'plain text' }
+  ])
+  expect(bundle.manifest.totalTruncations).toBe(count === 129 ? 1 : 0)
+})
+
+it.each([
+  {
+    name: 'a partial first line before 129 complete records',
+    prefix: '{"message":"',
+    firstLine: 'partial"}\n',
+    records: Array.from({ length: 129 }, (_, index) => index),
+    expected: Array.from({ length: 128 }, (_, index) => index + 1)
+  },
+  {
+    name: 'a valid first line at the byte boundary',
+    prefix: '0\n',
+    firstLine: '{"index":-1}\n',
+    records: [0],
+    expected: [0]
+  },
+  {
+    name: 'a first line with no newline',
+    prefix: 'x',
+    firstLine: 'unterminated',
+    records: [],
+    expected: []
+  }
+])('discards $name when the log tail is clipped', ({ prefix, firstLine, records, expected }) => {
+  const { directory, service } = fixture()
+  const tail = firstLine + records.join('\n')
+  const log = prefix + tail.padStart(64 * 1024, ' ')
+  writeFileSync(join(directory, ACTIVE_LOG_FILENAME), log, { mode: 0o600 })
+
+  const destination = join(directory, 'bundle.json')
+  service.export(destination, service.preview())
+  const bundle = JSON.parse(readFileSync(destination, 'utf8')) as ExportedBundle
+  expect(bundle.entries['logs/service.json']).toEqual([{ recordTruncated: true }, ...expected])
+  expect(bundle.manifest.totalTruncations).toBe(1)
 })
 
 it('rejects a symlinked log and unsafe private file mode', () => {

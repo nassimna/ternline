@@ -21,6 +21,7 @@ import { redact } from './redact'
 
 export const ACTIVE_LOG_FILENAME = 'diagnostics.jsonl'
 const MAX_LOG_TAIL_BYTES = 64 * 1024
+const MAX_LOG_TAIL_RECORDS = 128
 const MAX_BUNDLE_BYTES = 512 * 1024
 const FORMAT = 'agent-workspace-diagnostic-bundle-v1'
 
@@ -159,14 +160,21 @@ interface Entry {
 }
 
 function logRecords(bytes: Buffer, clipped: boolean): Entry {
-  const text = bytes.toString('utf8')
-  const lines = text.split('\n')
-  if (clipped) lines.shift() // The first record may be partial.
-  const recordsInTail = lines.filter(Boolean)
-  const retained = recordsInTail.slice(-128)
+  let retainedStart = bytes.length
+  let lineCount = 0
+  for (let end = bytes.length; end > 0;) {
+    const lineStart = bytes.lastIndexOf(0x0a, end - 1) + 1
+    if (clipped && lineStart === 0) break // The first line may be partial.
+    if (lineStart < end) {
+      if (++lineCount > MAX_LOG_TAIL_RECORDS) break
+      retainedStart = lineStart
+    }
+    end = lineStart - 1
+  }
+  const retained = bytes.toString('utf8', retainedStart).split('\n').filter(Boolean)
   const records: unknown[] = []
   let redactions = 0
-  let truncations = clipped || recordsInTail.length > retained.length ? 1 : 0
+  let truncations = clipped || lineCount > MAX_LOG_TAIL_RECORDS ? 1 : 0
   if (clipped) records.push({ recordTruncated: true })
   for (const line of retained) {
     let record: unknown
