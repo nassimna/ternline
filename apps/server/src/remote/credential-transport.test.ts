@@ -84,4 +84,14 @@ describe('contained remote transport foundation', () => {
       false
     )
   })
+
+  it('recognizes a missing default socket under a custom absolute tmux directory', () => {
+    const socket = '/run/user/1000/custom tmux/tmux-1000/default'
+    const diagnostic = `error connecting to ${socket} (No such file or directory)\n`
+
+    expect(isNoTmuxServerResponse(diagnostic)).toBe(true)
+    expect(isNoTmuxServerResponse(diagnostic.replace('/run/', 'run/'))).toBe(false)
+    expect(isNoTmuxServerResponse(diagnostic.replace('/user/', '/user/\n'))).toBe(false)
+    expect(isNoTmuxServerResponse(diagnostic.replace('/default ', '/other '))).toBe(false)
+  })
 })
