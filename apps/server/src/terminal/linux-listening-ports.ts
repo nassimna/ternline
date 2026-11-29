@@ -23,8 +23,15 @@ export async function linuxListeningPorts(rootPid: number): Promise<number[]> {
         return { pid, descriptors, tcp, tcp6 }
       })
     )
+    let previousTcp: string | undefined
+    let previousTcp6: string | undefined
+    let listeners: Map<string, number> | undefined
     for (const { pid, descriptors, tcp, tcp6 } of batch) {
-      const listeners = new Map([...parseTcpListeners(tcp), ...parseTcpListeners(tcp6)])
+      if (!listeners || tcp !== previousTcp || tcp6 !== previousTcp6) {
+        listeners = new Map([...parseTcpListeners(tcp), ...parseTcpListeners(tcp6)])
+        previousTcp = tcp
+        previousTcp6 = tcp6
+      }
       if (!listeners.size) continue
       for (let offset = 0; offset < descriptors.length; offset += 128) {
         const targets = await Promise.all(
