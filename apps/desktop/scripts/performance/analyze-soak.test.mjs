@@ -51,6 +51,10 @@ test('soak analysis computes transparent whole-run and late-window linear trends
     finalHourMean: 115,
     firstToFinalHourMeanDelta: 14
   })
+  assert.equal(analysis.memory.aggregateRss.first, 200)
+  assert.equal(analysis.memory.aggregateRss.last, 216)
+  assert.equal(analysis.memory.privateMemory.first, 50)
+  assert.equal(analysis.memory.privateMemory.last, 66)
 })
 
 test('soak analysis rejects a structurally valid smoke report', () => {

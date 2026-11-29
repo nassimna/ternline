@@ -10,7 +10,7 @@ export const SOAK_SAMPLE_COUNT = FULL_SOAK_MS / SOAK_SAMPLE_INTERVAL_MS + 1
 
 const FULL_SOAK_SCENARIO = 'full 8-hour continuous output soak'
 const OMITTED_SOAK_SCENARIO = '8-hour output soak: not run in smoke mode'
-const SOAK_METRICS = {
+export const SOAK_METRICS = {
   elapsed: 'soak.sample_elapsed',
   pss: 'soak.application_pss',
   rss: 'soak.aggregate_rss',
