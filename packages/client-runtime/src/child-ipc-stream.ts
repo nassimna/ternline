@@ -11,6 +11,7 @@ type Endpoint = {
 }
 const CHANNEL = 'agent-workspace-owner-v1'
 const MAX_BYTES = 4_096
+const MAX_BASE64_LENGTH = Math.ceil(MAX_BYTES / 3) * 4
 
 /** Carry the existing bounded owner protocol over a private inherited Windows IPC pipe. */
 export function createOwnerIpcStream(endpoint: Endpoint): Duplex {
@@ -23,7 +24,7 @@ export function createOwnerIpcStream(endpoint: Endpoint): Duplex {
       value.channel !== CHANNEL ||
       !('frame' in value) ||
       typeof value.frame !== 'string' ||
-      value.frame.length > 5_464
+      value.frame.length > MAX_BASE64_LENGTH
     ) {
       stream.destroy(new Error('Invalid window owner IPC frame'))
       return
