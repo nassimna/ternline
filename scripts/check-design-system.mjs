@@ -248,11 +248,17 @@ export function collectComponentClasses(source) {
 
 export function inspectStyles(source, file = 'styles.css', extraClasses = []) {
   const issues = []
+  let line = 1
+  let nextNewline = source.indexOf('\n')
   for (const match of source.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
     const selectors = match[1].trim()
     const body = match[2]
     // Forced-colors deliberately uses system colors and !important for accessibility.
     if (body.includes('Highlight !important') || body.includes('forced-color-adjust')) continue
+    while (nextNewline !== -1 && nextNewline < match.index) {
+      line += 1
+      nextNewline = source.indexOf('\n', nextNewline + 1)
+    }
     const controls = selectors
       .split(/,\s*\n/u)
       .some((selector) => primitiveSelector(selector.trim(), extraClasses))
@@ -261,7 +267,6 @@ export function inspectStyles(source, file = 'styles.css', extraClasses = []) {
       if (colon < 0) continue
       const property = declaration.slice(0, colon).trim()
       const value = declaration.slice(colon + 1).trim()
-      const line = source.slice(0, match.index).split('\n').length
       if (/\b(?:Highlight|HighlightText|Canvas|CanvasText|ButtonText|GrayText)\b/u.test(value))
         continue
       if (

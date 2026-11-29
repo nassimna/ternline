@@ -41,6 +41,31 @@ test('rejects control appearance overrides and raw theme values', () => {
   assert.equal(inspectStyles('.panel { color: #123abc; border-radius: 7px; }').length, 2)
 })
 
+test('reports ordered CSS diagnostics at the start of each rule match', () => {
+  const source = [
+    '  button {\n',
+    '  color: #123;\n',
+    '  border-radius: 7px;\n',
+    '}\n',
+    '.panel { color: #456; }\r\n',
+    'button:focus-visible {\r\n',
+    '  outline: 2px solid Highlight !important;\r\n',
+    '  color: #789;\r\n',
+    '}\r\n',
+    '\r\n',
+    'input { font-weight: 700; }'
+  ].join('')
+
+  assert.deepEqual(inspectStyles(source), [
+    'styles.css:1: color for button belongs in src/ui.',
+    'styles.css:1: Define theme colors and radii in packages/design-tokens.',
+    'styles.css:1: border-radius for button belongs in src/ui.',
+    'styles.css:1: Define theme colors and radii in packages/design-tokens.',
+    'styles.css:4: Define theme colors and radii in packages/design-tokens.',
+    'styles.css:9: font-weight for input belongs in src/ui.'
+  ])
+})
+
 test('allows layout, semantic tokens, and system-color accessibility overrides', () => {
   assert.deepEqual(inspectStyles('.surface-card { grid-template-columns: 1fr auto; }'), [])
   assert.deepEqual(inspectStyles('.panel { color: var(--aw-color-text-primary); }'), [])
