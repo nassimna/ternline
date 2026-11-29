@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import process from 'node:process'
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const includedRoots = ['.github', 'apps', 'crates', 'integrations', 'packages', 'scripts']
+const includedRoots = ['.github', 'apps', 'integrations', 'packages', 'scripts']
 const includedRootFiles = [
   '.editorconfig',
   '.npmrc',
