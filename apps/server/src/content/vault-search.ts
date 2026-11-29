@@ -298,13 +298,13 @@ export class VaultSearch {
           } catch {
             continue
           }
+          if (results.length >= params.limit) return { results, truncated: true }
           results.push({
             document: item.document,
             snippet: item.snippet,
             sourceKind: 'workspaceFile',
             indexedAtMs: item.indexedAtMs
           })
-          if (results.length >= params.limit) return { results, truncated: true }
         }
         await yieldToLoop()
       }
