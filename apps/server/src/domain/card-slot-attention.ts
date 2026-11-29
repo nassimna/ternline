@@ -94,6 +94,16 @@ function same<T>(left: T, right: T): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }
 
+function shouldAdvanceAttentionRevision(
+  previous: WorkspaceAttentionSnapshot,
+  projected: WorkspaceAttentionSnapshot
+): boolean {
+  if (same({ ...previous, revision: 0 }, projected)) return false
+  if (previous.revision >= Number.MAX_SAFE_INTEGER)
+    fail('revision_out_of_range', 'The workspace attention revision cannot be incremented safely')
+  return true
+}
+
 function targetExists(
   workspace: Workspace,
   notification: DurableApplicationState['notifications'][number]
@@ -374,12 +384,7 @@ export class CardSlotAttentionService {
       const projected = fold(id, workspace, this.v1.get(id), notifications)
       const previous = this.attention.get(id)
       const next = { ...projected, revision: previous?.revision ?? 0 }
-      if (previous && !same({ ...previous, revision: 0 }, projected)) {
-        if (previous.revision >= Number.MAX_SAFE_INTEGER)
-          fail(
-            'revision_out_of_range',
-            'The workspace attention revision cannot be incremented safely'
-          )
+      if (previous && shouldAdvanceAttentionRevision(previous, projected)) {
         next.revision += 1
         events.push({
           event: 'workspace.attentionChanged',
@@ -469,9 +474,7 @@ export class CardSlotAttentionService {
     const previous = this.getAttention({ workspaceId })
     const workspace = state.workspaces.find((item) => item.id === workspaceId)
     const projected = fold(workspaceId, workspace, this.v1.get(workspaceId), state.notifications)
-    const changed = !same({ ...previous, revision: 0 }, projected)
-    if (changed && previous.revision >= Number.MAX_SAFE_INTEGER)
-      fail('revision_out_of_range', 'The workspace attention revision cannot be incremented safely')
+    const changed = shouldAdvanceAttentionRevision(previous, projected)
     const attention = { ...projected, revision: previous.revision + (changed ? 1 : 0) }
     return { revision: attention.revision, attention }
   }
