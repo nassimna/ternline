@@ -394,6 +394,8 @@ export async function runBrowserAutomation(
         }
         try {
           const chunks: Buffer[] = []
+          let byteLength = 0
+          const hash = createHash('sha256')
           for (let chunkIndex = 0; chunkIndex < handle.chunkCount; chunkIndex += 1) {
             const chunk = await client.readBrowserAutomationScreenshot({ ...request, chunkIndex })
             if (
@@ -404,16 +406,15 @@ export async function runBrowserAutomation(
             ) {
               throw new Error('Browser artifact chunk does not match its handle')
             }
-            chunks.push(Buffer.from(chunk.dataBase64, 'base64'))
+            const bytes = Buffer.from(chunk.dataBase64, 'base64')
+            chunks.push(bytes)
+            byteLength += bytes.byteLength
+            hash.update(bytes)
           }
-          const bytes = Buffer.concat(chunks)
-          if (
-            bytes.byteLength !== handle.byteLength ||
-            createHash('sha256').update(bytes).digest('hex') !== handle.sha256
-          ) {
+          if (byteLength !== handle.byteLength || hash.digest('hex') !== handle.sha256) {
             throw new Error('Browser artifact content does not match its handle')
           }
-          await writeFile(resolve(parsed.output), bytes)
+          await writeFile(resolve(parsed.output), chunks)
         } finally {
           await client.releaseBrowserAutomationScreenshot(request)
         }

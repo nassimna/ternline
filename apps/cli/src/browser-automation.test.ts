@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -371,19 +371,22 @@ void test('failed browser open destroys only its newly created session', async (
   assert.equal(destroyed.length, 1)
 })
 
-void test('screenshot output verifies bytes and releases its handle, including on corrupt content', async () => {
+void test('screenshot and recording output verify multipart content before writing and release the handle', async () => {
   const directory = await mkdtemp(join(homedir(), '.cache/ternline-cli-test-'))
-  const output = join(directory, 'screenshot.png')
-  const png = Buffer.from('simulated PNG data')
-  const handle = {
+  const bytes = Buffer.from('simulated artifact data')
+  const validHandle = {
     handleId: randomUUID(),
     chunkCount: 2,
-    byteLength: png.byteLength,
-    sha256: createHash('sha256').update(png).digest('hex')
+    byteLength: bytes.byteLength,
+    sha256: createHash('sha256').update(bytes).digest('hex')
   }
+  const invalidHandles = [
+    { ...validHandle, sha256: '0'.repeat(64) },
+    { ...validHandle, byteLength: bytes.byteLength + 1 }
+  ]
   const session = { automationSessionId: randomUUID(), generation: 1, navigationEpoch: 0 }
+  let handle = validHandle
   let released = 0
-  let corrupt = false
   let kind = 'screenshot'
   const client = {
     identify: () => Promise.resolve({ idempotencyEpoch: randomUUID() }),
@@ -396,12 +399,7 @@ void test('screenshot output verifies bytes and releases its handle, including o
       Promise.resolve({
         ...handle,
         chunkIndex,
-        dataBase64: (corrupt
-          ? Buffer.from('corrupt')
-          : chunkIndex === 0
-            ? png.subarray(0, 5)
-            : png.subarray(5)
-        ).toString('base64')
+        dataBase64: (chunkIndex === 0 ? bytes.subarray(0, 5) : bytes.subarray(5)).toString('base64')
       }),
     releaseBrowserAutomationScreenshot: () => {
       released += 1
@@ -409,27 +407,33 @@ void test('screenshot output verifies bytes and releases its handle, including o
     }
   } as unknown as AgentWorkspaceClient
   try {
-    const parsed = parseBrowserAutomation(
-      ['browser', 'screenshot', '--session-id', session.automationSessionId, '--output', output],
-      '/private/session'
-    )!
-    assert.deepEqual(await runBrowserAutomation(client, parsed), {
-      kind: 'screenshot',
-      handle,
-      output
-    })
-    assert.deepEqual(await readFile(output), png)
-    assert.equal(released, 1)
-    kind = 'recording'
-    await runBrowserAutomation(client, parsed)
-    assert.equal(released, 2)
-    corrupt = true
-    await assert.rejects(
-      runBrowserAutomation(client, parsed),
-      /Browser artifact content does not match/
-    )
-    assert.equal(released, 3)
-    assert.deepEqual(await readFile(output), png)
+    for (const [resultKind, command] of [
+      ['screenshot', ['screenshot']],
+      ['recording', ['recording', 'stop']]
+    ] as const) {
+      kind = resultKind
+      handle = validHandle
+      released = 0
+      const output = join(directory, kind)
+      const parsed = parseBrowserAutomation(
+        ['browser', ...command, '--session-id', session.automationSessionId, '--output', output],
+        '/private/session'
+      )!
+      assert.deepEqual(await runBrowserAutomation(client, parsed), { kind, handle, output })
+      assert.deepEqual(await readFile(output), bytes)
+      assert.equal(released, 1)
+
+      const original = Buffer.from('original output')
+      await writeFile(output, original)
+      for (const [index, invalidHandle] of invalidHandles.entries()) {
+        handle = invalidHandle
+        await assert.rejects(runBrowserAutomation(client, parsed), {
+          message: 'Browser artifact content does not match its handle'
+        })
+        assert.equal(released, index + 2)
+        assert.deepEqual(await readFile(output), original)
+      }
+    }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
