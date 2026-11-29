@@ -15,11 +15,8 @@ function field(value: unknown, names: string[]): string | undefined {
 }
 
 function sanitize(value: string, max: number): string | undefined {
-  const result = Array.from(value.trim())
-    .filter((character) => !/\p{Cc}/u.test(character))
-    .slice(0, max)
-    .join('')
-    .trimEnd()
+  const trimmed = value.replace(/\p{Cc}/gu, '').trim()
+  const result = Array.from(trimmed).slice(0, max).join('').trimEnd()
   return result || undefined
 }
 
