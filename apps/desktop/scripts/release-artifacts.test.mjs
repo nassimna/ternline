@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -10,10 +12,25 @@ const version = '1.2.3-beta.1'
 
 test('creates a deterministic manifest and independently verifies all release artifacts', async () => {
   await withReleaseDirectory(async (directory) => {
+    const deb = `agent-workspace-${version}-x86_64.deb`
+    const binary = Buffer.alloc(2 * 1024 * 1024 + 17, 0xa5)
+    binary.fill(0x5a, 1024 * 1024)
+    await writeFile(join(directory, deb), binary)
+    const expectedHash = createHash('sha256').update(binary).digest('hex')
+
     const first = await createReleaseManifest({ releaseDirectory: directory, version })
+    const manifest = await readFile(first.manifest, 'utf8')
+    assert.ok(manifest.split('\n').includes(`${expectedHash}  ${deb}`))
     const second = await createReleaseManifest({ releaseDirectory: directory, version })
     assert.deepEqual(first.artifacts, second.artifacts)
+    assert.equal(await readFile(second.manifest, 'utf8'), manifest)
     await verifyReleaseManifest({ releaseDirectory: directory, version })
+
+    binary[binary.length - 1] ^= 0xff
+    await writeFile(join(directory, deb), binary)
+    await assert.rejects(verifyReleaseManifest({ releaseDirectory: directory, version }), {
+      message: `Checksum mismatch for ${deb}`
+    })
   })
 })
 

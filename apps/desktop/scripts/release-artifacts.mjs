@@ -113,7 +113,12 @@ async function hashRegularFile(path) {
     if (!before.isFile() || before.nlink < 1n)
       throw new Error(`Artifact must be a regular file: ${path}`)
     const hash = createHash('sha256')
-    const stream = createReadStream(path, { autoClose: false, fd: handle.fd, start: 0 })
+    const stream = createReadStream(path, {
+      autoClose: false,
+      fd: handle.fd,
+      highWaterMark: 1024 * 1024,
+      start: 0
+    })
     for await (const chunk of stream) hash.update(chunk)
     const after = await handle.stat({ bigint: true })
     if (
