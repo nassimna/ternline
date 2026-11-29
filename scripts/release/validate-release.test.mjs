@@ -79,6 +79,19 @@ test('requires matching package versions, exact tag, and a versioned candidate s
   )
 })
 
+test('rejects leading zeroes in numeric prerelease identifiers', async (t) => {
+  const invalidVersion = '0.2.1-alpha.01'
+  const invalidPaths = await fixture(t, { version: invalidVersion })
+  await assert.rejects(
+    validateRelease({ ...invalidPaths, version: invalidVersion, mode: 'unreleased' }),
+    { message: `Invalid semantic version: ${invalidVersion}` }
+  )
+
+  const version = '0.2.1-alpha.0.10.01a.01-'
+  const paths = await fixture(t, { version })
+  assert.equal((await validateRelease({ ...paths, version, mode: 'unreleased' })).prerelease, true)
+})
+
 test('rejects malformed versions, duplicate sections, and empty notes', async (t) => {
   const malformed = await fixture(t)
   await assert.rejects(

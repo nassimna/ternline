@@ -3,7 +3,8 @@ import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u
+const SEMVER =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?<prerelease>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u
 const HEADING = /^## \[([^\]]+)\](?:\s+-\s+\d{4}-\d{2}-\d{2})?\s*$/gmu
 
 export async function validateRelease({
@@ -14,7 +15,11 @@ export async function validateRelease({
   desktopPackagePath,
   tag
 }) {
-  if (!SEMVER.test(version)) throw new Error(`Invalid semantic version: ${version}`)
+  const versionMatch = SEMVER.exec(version)
+  const prerelease = versionMatch?.groups?.prerelease
+  if (!versionMatch || prerelease?.split('.').some((identifier) => /^0\d+$/u.test(identifier))) {
+    throw new Error(`Invalid semantic version: ${version}`)
+  }
   if (!['candidate', 'unreleased'].includes(mode)) {
     throw new Error('Mode must be candidate or unreleased')
   }
