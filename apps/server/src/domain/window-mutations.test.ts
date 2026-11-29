@@ -15,11 +15,14 @@ import { projectOrganization } from './organization-mutations'
 import { RecentlyClosedError, reopenClosedTab } from './recently-closed-mutations'
 import {
   closePane,
+  closeSelectedWorkspaces,
   closeTab,
+  closeWorkspace,
   collapsePane,
   focusPane,
   moveTab,
   openBrowserTab,
+  replaceWorkspaceSelection,
   splitPane,
   WorkspaceMutationError,
   type PaneLayout
@@ -88,6 +91,68 @@ function fixture() {
   })
   return { state, windowId, workspaces }
 }
+
+describe.each<{
+  name: string
+  mutate: (input: ReturnType<typeof fixture>) => ReturnType<typeof closeWorkspace>
+}>([
+  {
+    name: 'closeWorkspace',
+    mutate: ({ state, workspaces }) => closeWorkspace(state, workspaces[0]!)
+  },
+  { name: 'closeSelectedWorkspaces', mutate: ({ state }) => closeSelectedWorkspaces(state) },
+  {
+    name: 'replaceWorkspaceSelection',
+    mutate: ({ state, workspaces }) =>
+      replaceWorkspaceSelection(state, [workspaces[1]!], workspaces[1]!)
+  }
+])('$name window revision', ({ mutate }) => {
+  it('advances the changed placement and application revisions once', () => {
+    const input = fixture()
+    input.state.windowPlacements[0]!.revision = Number.MAX_SAFE_INTEGER - 1
+    const before = structuredClone(input.state)
+
+    const next = mutate(input)
+
+    expect(next.windowPlacements).toMatchObject([
+      {
+        id: input.windowId,
+        focusedWorkspaceId: input.workspaces[1],
+        revision: Number.MAX_SAFE_INTEGER
+      }
+    ])
+    expect(next.revision).toBe(before.revision + 1)
+    expect(input.state).toStrictEqual(before)
+  })
+
+  it('rejects a changed placement at the revision ceiling', () => {
+    const input = fixture()
+    input.state.windowPlacements[0]!.revision = Number.MAX_SAFE_INTEGER
+    const before = structuredClone(input.state)
+    const overflow: unknown = expect.objectContaining({
+      constructor: WorkspaceMutationError,
+      code: 'revision_overflow',
+      message: 'Window revision cannot advance'
+    })
+
+    expect(() => mutate(input)).toThrow(overflow)
+    expect(input.state).toStrictEqual(before)
+  })
+})
+
+it('changes only the selection with an unchanged placement at the revision ceiling', () => {
+  const { state, workspaces } = fixture()
+  state.windowPlacements[0]!.revision = Number.MAX_SAFE_INTEGER
+  const before = structuredClone(state)
+
+  const next = replaceWorkspaceSelection(state, workspaces, workspaces[0]!)
+
+  expect(next.workspaceSelection).toEqual(workspaces)
+  expect(next.selectedWorkspaceId).toBe(before.selectedWorkspaceId)
+  expect(next.windowPlacements).toStrictEqual(before.windowPlacements)
+  expect(next.revision).toBe(before.revision + 1)
+  expect(state).toStrictEqual(before)
+})
 
 it('projects the latest unread body at each attention level with a 160-code-point limit', () => {
   const { state } = fixture()
