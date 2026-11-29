@@ -149,20 +149,22 @@ export class RecentlyClosedService {
     const state = this.state.readSnapshot()
     const revision = Math.max(1, state.revision)
     const ids = new Set(state.recentlyClosed.map((item) => item.id))
+    const descriptorIds = {
+      reopenTerminal: new Map<string, string>(),
+      reopenBrowser: new Map<string, string>()
+    }
     for (const [id, descriptor] of this.descriptors) {
-      if (!ids.has(descriptor.closedId) || descriptor.revision !== revision)
+      if (!ids.has(descriptor.closedId) || descriptor.revision !== revision) {
         this.descriptors.delete(id)
+      } else {
+        descriptorIds[descriptor.action].set(descriptor.closedId, id)
+      }
     }
     const records = state.recentlyClosed
       .map((record) => {
         const action: Action =
           record.contentKind === 'terminal' ? 'reopenTerminal' : 'reopenBrowser'
-        let descriptorId = [...this.descriptors].find(
-          ([, descriptor]) =>
-            descriptor.closedId === record.id &&
-            descriptor.revision === revision &&
-            descriptor.action === action
-        )?.[0]
+        let descriptorId = descriptorIds[action].get(record.id)
         if (!descriptorId) {
           descriptorId = randomUUID()
           this.descriptors.set(descriptorId, { closedId: record.id, revision, action })
