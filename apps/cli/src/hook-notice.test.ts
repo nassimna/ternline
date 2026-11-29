@@ -35,6 +35,14 @@ await test('Codex hook trims trailing whitespace after clipping the body', () =>
   assert.equal(notice.body, prefix)
 })
 
+await test('Codex hook clips the body by code point after skipping controls', () => {
+  const prefix = 'a'.repeat(4094)
+  const notice = parseCodexNotice(
+    JSON.stringify({ 'last-assistant-message': `${prefix}\t😀\u0085🚀\u007fextra` })
+  )
+  assert.equal(notice.body, `${prefix}😀🚀`)
+})
+
 await test('Claude hook trims trailing whitespace after clipping the title', () => {
   const prefix = 'a'.repeat(255)
   const notice = parseClaudeNotice(JSON.stringify({ title: `${prefix} extra` }))
