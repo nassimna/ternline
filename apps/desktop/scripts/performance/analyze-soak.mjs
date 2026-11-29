@@ -3,25 +3,19 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
-import { SOAK_SAMPLE_COUNT, validateReport } from './result.mjs'
+import { SOAK_METRICS, SOAK_SAMPLE_COUNT, validateReport } from './result.mjs'
 
 const HOUR_MS = 60 * 60 * 1_000
-const METRICS = {
-  elapsed: 'soak.sample_elapsed',
-  pss: 'soak.application_pss',
-  rss: 'soak.aggregate_rss',
-  privateMemory: 'soak.private_memory'
-}
 
 export function analyzeSoakReport(value) {
   const report = validateReport(value)
   if (report.mode !== 'soak') throw new Error('soak analysis requires a validated soak report')
 
   const metrics = new Map(report.metrics.map((entry) => [entry.id, entry]))
-  const elapsed = requiredSamples(metrics, METRICS.elapsed)
-  const pss = requiredSamples(metrics, METRICS.pss)
-  const rss = requiredSamples(metrics, METRICS.rss)
-  const privateMemory = requiredSamples(metrics, METRICS.privateMemory)
+  const elapsed = requiredSamples(metrics, SOAK_METRICS.elapsed)
+  const pss = requiredSamples(metrics, SOAK_METRICS.pss)
+  const rss = requiredSamples(metrics, SOAK_METRICS.rss)
+  const privateMemory = requiredSamples(metrics, SOAK_METRICS.privateMemory)
 
   return {
     schemaVersion: 1,
