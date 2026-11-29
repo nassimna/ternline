@@ -166,7 +166,7 @@ export class ServiceUtilityRunner {
       child.stdout.setEncoding('utf8')
       child.stderr.setEncoding('utf8')
 
-      const finish = (error: Error | undefined, result?: T): void => {
+      const finish = (...[error, result]: [error: Error] | [error: undefined, result: T]): void => {
         if (settled) return
         settled = true
         clearTimeout(timers.timeout)
@@ -175,8 +175,8 @@ export class ServiceUtilityRunner {
         child.removeAllListeners('exit')
         child.stdout.removeAllListeners('data')
         child.stderr.removeAllListeners('data')
-        if (error) rejectResult(error)
-        else resolveResult(result as T)
+        if (error !== undefined) rejectResult(error)
+        else resolveResult(result)
       }
 
       const terminate = (message: string): void => {
