@@ -16,8 +16,16 @@ function field(value: unknown, names: string[]): string | undefined {
 
 function sanitize(value: string, max: number): string | undefined {
   const trimmed = value.replace(/\p{Cc}/gu, '').trim()
-  const result = Array.from(trimmed).slice(0, max).join('').trimEnd()
-  return result || undefined
+  if (trimmed.length <= max) return trimmed || undefined
+
+  let end = 0
+  let kept = 0
+  for (const character of trimmed) {
+    end += character.length
+    kept += 1
+    if (kept === max) break
+  }
+  return trimmed.slice(0, end).trimEnd() || undefined
 }
 
 function parsePayload(raw: string): unknown {
