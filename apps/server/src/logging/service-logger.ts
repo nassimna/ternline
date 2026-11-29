@@ -1,3 +1,5 @@
+import type { loggingConfigurationSchema } from '@agent-workspace/protocol-client'
+
 /** Private stderr events. Never interpolate request bodies, paths, or exception messages. */
 const EVENTS = {
   configurationReady: 'Configuration runtime is ready',
@@ -21,7 +23,7 @@ const EVENTS = {
 } as const
 
 export type ServiceLogEvent = keyof typeof EVENTS
-export type ServiceLogLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace'
+export type ServiceLogLevel = ReturnType<typeof loggingConfigurationSchema.parse>['level']
 
 const RANK: Record<ServiceLogLevel, number> = {
   error: 0,

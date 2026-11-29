@@ -3,6 +3,26 @@ import { describe, expect, it } from 'vitest'
 import { ServiceLogger } from './service-logger'
 
 describe('private service logger', () => {
+  it.each([
+    ['error', ['error']],
+    ['warn', ['error', 'warn']],
+    ['info', ['error', 'warn', 'info']],
+    ['debug', ['error', 'warn', 'info', 'debug']],
+    ['trace', ['error', 'warn', 'info', 'debug', 'trace']]
+  ] as const)('emits events at or above the %s threshold', (threshold, expectedLevels) => {
+    const lines: string[] = []
+    const logger = new ServiceLogger((line) => lines.push(line))
+    logger.setLevel(threshold)
+
+    for (const level of ['error', 'warn', 'info', 'debug', 'trace'] as const) {
+      logger.emit(level, 'configurationUpdated')
+    }
+
+    expect(lines.map((line) => line.slice(line.indexOf(' ') + 1))).toEqual(
+      expectedLevels.map((level) => `[${level}] Configuration was updated\n`)
+    )
+  })
+
   it('filters subsequent events by severity and only writes fixed messages', () => {
     const lines: string[] = []
     const logger = new ServiceLogger((line) => lines.push(line))
