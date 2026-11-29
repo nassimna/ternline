@@ -380,7 +380,7 @@ export class FilesService {
     if (!entry) fail('unauthorized')
     if (entry.generation !== params.descriptorGeneration || entry.kind !== 'file')
       fail('stale_revision')
-    if (params.expectedKind === 'markdown' && !/\.(md|markdown)$/u.test(entry.label))
+    if (params.expectedKind === 'markdown' && !/\.(md|markdown)$/i.test(entry.label))
       fail('unauthorized')
     const root = this.roots.get(entry.rootId)
     if (!root) fail('unauthorized')
