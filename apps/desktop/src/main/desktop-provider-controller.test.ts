@@ -397,18 +397,19 @@ describe('DesktopProviderController', () => {
     }
   })
 
-  it('bounds deduplication and resets it for a new lease epoch', async () => {
-    const queue = [
-      { requestId: 'request-a' },
-      { requestId: 'request-b' },
-      { requestId: 'request-c' },
-      { requestId: 'request-a' }
-    ]
+  it.each([
+    { name: 'explicit', capacity: 2, options: { maxSeenRequests: 2 } },
+    { name: 'default', capacity: 1024, options: {} }
+  ])('bounds the $name cache and resets it on epoch change', async ({ capacity, options }) => {
+    const queue = Array.from({ length: capacity + 1 }, (_, i) => ({ requestId: `request-${i}` }))
+    const retainedDuplicate = { requestId: 'request-1' }
+    const evictedDuplicate = { requestId: 'request-0' }
+    queue.push(retainedDuplicate, evictedDuplicate)
     const transport = {
       register: vi
         .fn()
-        .mockResolvedValueOnce({ leaseId: 'lease-a', heartbeatIntervalMs: 100 })
-        .mockResolvedValueOnce({ leaseId: 'lease-b', heartbeatIntervalMs: 100 }),
+        .mockResolvedValueOnce({ leaseId: 'lease-a', heartbeatIntervalMs: 100, providerEpoch: 1 })
+        .mockResolvedValueOnce({ leaseId: 'lease-b', heartbeatIntervalMs: 100, providerEpoch: 2 }),
       heartbeat: vi.fn(),
       unregister: vi.fn().mockResolvedValue(undefined),
       poll: vi.fn((_leaseId: string, signal: AbortSignal) => {
@@ -424,22 +425,29 @@ describe('DesktopProviderController', () => {
     const controller = new DesktopProviderController({
       transport,
       execute,
-      maxSeenRequests: 2,
+      ...options,
       schedule: vi.fn(() => 1 as unknown as ReturnType<typeof setTimeout>),
       cancelSchedule: vi.fn(),
       logError: vi.fn()
     })
     await controller.start()
-    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(4))
+    await vi.waitFor(() => expect(transport.poll).toHaveBeenCalledTimes(capacity + 4))
     await controller.stop()
-    queue.push({ requestId: 'request-b' })
-    await controller.start()
-    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(5))
-    await controller.stop()
-    expect(transport.cancel).not.toHaveBeenCalledWith(
-      expect.anything(),
-      'request-b',
-      'duplicate request'
+
+    expect(execute).toHaveBeenCalledTimes(capacity + 2)
+    expect(transport.acknowledge).toHaveBeenCalledTimes(capacity + 3)
+    expect(transport.acknowledge.mock.calls[capacity + 1]?.[1]).toBe(
+      transport.acknowledge.mock.calls[1]?.[1]
     )
+    expect(execute).toHaveBeenLastCalledWith(evictedDuplicate, expect.any(AbortSignal))
+    expect(transport.acknowledge.mock.calls[capacity + 2]?.[1]).toBe(evictedDuplicate)
+
+    queue.push({ requestId: `request-${capacity}` })
+    await controller.start()
+    await vi.waitFor(() => expect(transport.poll).toHaveBeenCalledTimes(capacity + 6))
+    await controller.stop()
+    expect(execute).toHaveBeenCalledTimes(capacity + 3)
+    expect(transport.acknowledge).toHaveBeenCalledTimes(capacity + 4)
+    expect(transport.cancel).not.toHaveBeenCalled()
   })
 })

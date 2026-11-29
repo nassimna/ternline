@@ -38,6 +38,8 @@ export interface DesktopProviderControllerOptions<
   deferPolling?: boolean
 }
 
+const DEFAULT_ACKNOWLEDGEMENT_CACHE_CAPACITY = 1024
+
 /**
  * Process-owned acknowledgement memory. A replacement controller for the same
  * provider epoch reuses exact acknowledgements after an ack response is lost.
@@ -46,7 +48,7 @@ export class DesktopProviderAcknowledgementCache<TAcknowledgement> {
   readonly #acknowledgements = new Map<string, TAcknowledgement>()
   #providerEpoch: number | undefined
 
-  public constructor(private readonly maximum = 1024) {
+  public constructor(private readonly maximum = DEFAULT_ACKNOWLEDGEMENT_CACHE_CAPACITY) {
     if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 65_536) {
       throw new Error('Invalid desktop-provider deduplication capacity')
     }
@@ -93,7 +95,9 @@ export class DesktopProviderController<TRequest extends DesktopProviderRequest, 
   ) {
     this.#acknowledgementCache =
       options.acknowledgementCache ??
-      new DesktopProviderAcknowledgementCache(options.maxSeenRequests ?? 1024)
+      new DesktopProviderAcknowledgementCache(
+        options.maxSeenRequests ?? DEFAULT_ACKNOWLEDGEMENT_CACHE_CAPACITY
+      )
   }
 
   public async start(): Promise<void> {
