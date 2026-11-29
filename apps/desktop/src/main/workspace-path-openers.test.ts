@@ -26,7 +26,7 @@ describe('workspace path opener detection', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'launches an executable symlink after a directory on PATH',
+    'launches an executable symlink after missing, invalid, and non-file PATH candidates',
     async () => {
       const directory = await mkdtemp(join(tmpdir(), 'agent-workspace-openers-'))
       try {
@@ -37,13 +37,14 @@ describe('workspace path opener detection', () => {
         const executable = join(second, 'editor')
         await writeFile(executable, '#!/bin/sh\nprintf opened > "$1"\n', { mode: 0o755 })
         await symlink(executable, join(second, 'code'))
+        const searchPath = [join(directory, 'missing'), '\0', first, second].join(delimiter)
 
-        await expect(detectWorkspacePathOpeners([first, second].join(delimiter))).resolves.toEqual([
+        await expect(detectWorkspacePathOpeners(searchPath)).resolves.toEqual([
           { id: 'fileManager', label: 'File Explorer', kind: 'fileManager' },
           { id: 'vscode', label: 'Visual Studio Code', kind: 'ide' }
         ])
         const marker = join(directory, 'opened')
-        await launchWorkspacePathInIde('vscode', marker, [first, second].join(delimiter))
+        await launchWorkspacePathInIde('vscode', marker, searchPath)
         await expect.poll(() => readFile(marker, 'utf8')).toBe('opened')
       } finally {
         await rm(directory, { recursive: true, force: true })
