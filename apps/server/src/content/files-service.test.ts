@@ -340,13 +340,14 @@ describe('Files service capabilities', () => {
     }
   })
 
-  it('renders bounded safe markdown and compares authorized document snapshots', () => {
+  it.each(['md', 'MD', 'MarkDown'])('previews .%s and diffs snapshots', (extension) => {
+    const filename = `after.${extension}`
     const parent = mkdtempSync(join(tmpdir(), 'node-files-preview-'))
     const root = join(parent, 'root')
     mkdirSync(root)
     writeFileSync(join(root, 'before.txt'), 'same\nold\n')
     writeFileSync(
-      join(root, 'after.md'),
+      join(root, filename),
       '# Heading\n- [link](https://example.com)\n```ts\ncode\n```\nsame\nnew\n'
     )
     writeFileSync(join(root, 'large.md'), 'a'.repeat(64 * 1024 + 1))
@@ -370,7 +371,10 @@ describe('Files service capabilities', () => {
           expectedKind
         }).document
       const before = issue('before.txt', 'plainText')
-      const after = issue('after.md', 'markdown')
+      expect(() => issue('before.txt', 'markdown')).toThrowError(
+        expect.objectContaining({ code: 'unauthorized' })
+      )
+      const after = issue(filename, 'markdown')
       expect(files.markdown({ document: after }).nodes).toEqual([
         { kind: 'heading', level: 1, children: [{ kind: 'text', text: 'Heading' }] },
         {
@@ -406,7 +410,7 @@ describe('Files service capabilities', () => {
       expect(() => files.diff({ before, after, maxBytes: 4 })).toThrowError(
         expect.objectContaining({ code: 'resource_limit' })
       )
-      writeFileSync(join(root, 'after.md'), 'changed')
+      writeFileSync(join(root, filename), 'changed')
       expect(() => files.markdown({ document: after })).toThrowError(
         expect.objectContaining({ code: 'stale_revision' })
       )
