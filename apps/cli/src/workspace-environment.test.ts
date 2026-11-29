@@ -42,6 +42,24 @@ void test('workspace environment merges dotenv with explicit overrides and leave
   }
 })
 
+void test('workspace environment strips one leading BOM from a dotenv file', () => {
+  const directory = mkdtempSync(join(homedir(), '.cache/ternline-cli-test-'))
+  const file = join(directory, 'workspace.env')
+  try {
+    const contents = '\uFEFFMODE=review\r\nMESSAGE="hello\uFEFF world"\r\n'
+    writeFileSync(file, contents)
+    assert.deepEqual(workspaceEnvironment(['--env-file', file]).environment, {
+      MODE: 'review',
+      MESSAGE: 'hello\uFEFF world'
+    })
+
+    writeFileSync(file, `\uFEFF${contents}`)
+    assert.throws(() => workspaceEnvironment(['--env-file', file]), /valid variable names/)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 void test('workspace environment rejects invalid names, missing assignments, and repeated files', () => {
   assert.throws(() => workspaceEnvironment(['--env', 'MISSING_EQUALS']), /--env requires KEY=VALUE/)
   assert.throws(() => workspaceEnvironment(['--env', 'BAD-NAME=value']), /valid variable names/)

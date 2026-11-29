@@ -24,10 +24,9 @@ export function workspaceEnvironment(args: string[]) {
     }
     index += 1
   }
-  const environment = (file === undefined ? {} : parseEnv(readFileSync(file, 'utf8'))) as Record<
-    string,
-    string
-  >
+  const environment = (
+    file === undefined ? {} : parseEnv(readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''))
+  ) as Record<string, string>
   for (const entry of entries) {
     const equal = entry.indexOf('=')
     if (equal < 1) throw new Error('--env requires KEY=VALUE')
