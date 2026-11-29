@@ -8,6 +8,7 @@ import {
 import { pruneHistory, validFocus } from './window-mutations'
 import {
   browserSessionIdInUse,
+  focusTarget,
   initialBrowserMetadata,
   recordFocusAfterPruning
 } from './workspace-mutations'
@@ -34,20 +35,6 @@ export class RecentlyClosedError extends Error {
   ) {
     super(code.replaceAll('_', ' '))
     this.name = 'RecentlyClosedError'
-  }
-}
-
-type Focus = DurableApplicationState['focusHistory']['entries'][number]
-
-function currentFocus(state: DurableApplicationState): Focus {
-  const workspace = state.workspaces.find((item) => item.id === state.selectedWorkspaceId)!
-  const window = state.windowPlacements.find((item) => item.workspaceIds.includes(workspace.id))!
-  const pane = workspace.panes[workspace.selectedPaneId]!
-  return {
-    windowId: window.id,
-    workspaceId: workspace.id,
-    paneId: pane.id,
-    tabId: pane.selectedTabId
   }
 }
 
@@ -116,7 +103,7 @@ export function reopenClosedTab(
     }
   }
 
-  const previousFocus = currentFocus(state)
+  const previousFocus = focusTarget(state, state.selectedWorkspaceId)
   const next = structuredClone(state)
   const workspace = next.workspaces.find((item) => item.id === target.workspaceId)!
   const pane = workspace.panes[target.paneId]!
@@ -143,7 +130,7 @@ export function reopenClosedTab(
   }
   pruneHistory(next)
   const history = next.focusHistory
-  const focus = currentFocus(next)
+  const focus = focusTarget(next, next.selectedWorkspaceId)
   recordFocusAfterPruning(history, previousFocus, focus, (entry) => validFocus(next, entry))
   next.revision += 1
   if (!durableApplicationStateSchema.safeParse(next).success)
