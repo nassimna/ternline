@@ -12,7 +12,7 @@ import {
 import type { ApplicationStateStore } from '../persistence/application-state-store'
 import { RemoteCatalogError } from '../persistence/remote-catalog'
 import type { RemoteSessionActivationService } from '../remote/remote-session-activation-service'
-import type { TaskBoundWindow } from './task-catalog'
+import { remoteTaskLifecycle, type TaskBoundWindow } from './task-catalog'
 
 type Action = ReturnType<typeof taskActionParamsSchema.parse>
 type Target = Action['target']
@@ -50,21 +50,6 @@ function sameTarget(left: Target, right: Target): boolean {
     left.generation === right.generation &&
     left.revision === right.revision
   )
-}
-
-function lifecycle(state: string): Result['lifecycle'] {
-  switch (state) {
-    case 'connected':
-      return 'running'
-    case 'detached':
-      return 'detached'
-    case 'closed':
-      return 'terminated'
-    case 'failed':
-      return 'failed'
-    default:
-      return 'created'
-  }
 }
 
 interface ConfirmationRow {
@@ -281,7 +266,7 @@ export class TaskActions {
                 revision: prior.session.revision
               },
               revision: prior.session.revision,
-              lifecycle: lifecycle(prior.session.state),
+              lifecycle: remoteTaskLifecycle(prior.session.state),
               observation: prior.session.observation,
               outcome: 'accepted'
             })
@@ -354,7 +339,7 @@ export class TaskActions {
           revision: session.revision
         },
         revision: session.revision,
-        lifecycle: lifecycle(session.state),
+        lifecycle: remoteTaskLifecycle(session.state),
         observation: session.observation,
         outcome: 'accepted'
       })
@@ -449,7 +434,7 @@ export class TaskActions {
         revision: session.revision
       },
       revision: session.revision,
-      lifecycle: lifecycle(session.state),
+      lifecycle: remoteTaskLifecycle(session.state),
       observation: session.observation,
       outcome
     })

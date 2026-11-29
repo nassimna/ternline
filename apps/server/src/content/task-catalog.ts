@@ -58,8 +58,8 @@ function agentLifecycle(session: Agent, disposition: string): Task['lifecycle'] 
       return 'failed'
   }
 }
-function remoteLifecycle(session: Remote): Task['lifecycle'] {
-  switch (session.state) {
+export function remoteTaskLifecycle(state: Remote['state']): Task['lifecycle'] {
+  switch (state) {
     case 'created':
     case 'trustRequired':
     case 'credentialRequired':
@@ -100,7 +100,7 @@ function remoteTask(session: Remote): Task {
     },
     kind: 'remoteSession',
     label: 'Remote session',
-    lifecycle: remoteLifecycle(session),
+    lifecycle: remoteTaskLifecycle(session.state),
     observation: session.observation,
     ownerLabel: 'Remote',
     resourceSummary: null
