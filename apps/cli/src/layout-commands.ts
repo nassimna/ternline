@@ -53,7 +53,10 @@ export function parseLayoutCommand(args: string[], sessionFile: string): LayoutC
 }
 
 async function readLayoutEnvelope(path: string) {
-  const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  const file = await open(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  )
   try {
     const stat = await file.stat()
     if (!stat.isFile() || stat.size > MAX_ENVELOPE_BYTES) {

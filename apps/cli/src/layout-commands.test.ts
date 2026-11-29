@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 
 import type { AgentWorkspaceClient } from '@agent-workspace/client-runtime'
 import type { GroupDeleteRequest } from '@agent-workspace/contracts'
@@ -261,6 +264,49 @@ await test('import reads one validated portable envelope before dispatch', async
     await rm(root, { recursive: true, force: true })
   }
 })
+
+await test(
+  'layout import rejects a FIFO without waiting for a writer',
+  {
+    skip: process.platform !== 'linux' && process.platform !== 'darwin'
+  },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'agent-workspace-layout-cli-'))
+    t.after(() => rm(root, { recursive: true, force: true }))
+    const path = join(root, 'layout.json')
+    const probe = join(root, 'probe.mjs')
+    execFileSync('mkfifo', [path], { timeout: 5_000, killSignal: 'SIGKILL' })
+    await build({
+      stdin: {
+        resolveDir: fileURLToPath(new URL('.', import.meta.url)),
+        contents: `
+        import assert from 'node:assert/strict'
+        import { layoutRequest, parseLayoutCommand } from './layout-commands'
+
+        const [path, layoutId, epoch] = process.argv.slice(2)
+        const command = parseLayoutCommand([
+          'layout', 'import', '--layout-id', layoutId, '--file', path, '--expected-revision', '1'
+        ], '/private/session')
+        await assert.rejects(() => layoutRequest(command, epoch), {
+          message: 'Layout import requires a regular file no larger than 256 KiB'
+        })
+      `
+      },
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      outfile: probe
+    })
+
+    const run = spawnSync(process.execPath, [probe, path, layoutId, epoch], {
+      encoding: 'utf8',
+      timeout: 5_000,
+      killSignal: 'SIGKILL'
+    })
+    assert.ifError(run.error)
+    assert.equal(run.status, 0, run.stderr)
+  }
+)
 
 await test('layout flags reject incomplete and invalid save requests', async () => {
   assert.throws(
