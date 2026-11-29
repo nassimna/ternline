@@ -1408,6 +1408,103 @@ it('retires a closed Node workspace’s native resources only after commit', asy
   expect(reconcileAuthoritativeSnapshot).toHaveBeenCalledWith(after, false)
 })
 
+it('retires only selected Node workspace resources in order after commit', async () => {
+  const sidecar = Object.create(NodeSidecar.prototype) as NodeSidecar
+  const windowId = randomUUID()
+  const selected = projection.workspaces[0]!
+  const [terminal, , browserTab] = selected.tabs
+  const terminalId = terminal!.content.runtimeSessionId!
+  const browserSessionId = browserTab!.content.state!.browserSessionId
+  const paneId = randomUUID()
+  const tabId = randomUUID()
+  const unselected = {
+    ...selected,
+    id: randomUUID(),
+    layout: { kind: 'leaf', paneId },
+    selectedPaneId: paneId,
+    panes: [{ ...selected.panes[0]!, id: paneId, tabIds: [tabId], selectedTabId: tabId }],
+    tabs: [
+      {
+        ...terminal!,
+        id: tabId,
+        paneId,
+        content: { ...terminal!.content, runtimeSessionId: randomUUID() }
+      }
+    ]
+  }
+  const before = { ...projection, revision: 9, workspaces: [unselected, selected] }
+  const after = {
+    ...before,
+    revision: 10,
+    workspaces: [unselected],
+    selectedWorkspaceId: unselected.id
+  }
+  const effects = vi.fn()
+  const commitError = new Error('commit failed')
+  const closeSelectedWorkspaces = vi
+    .fn()
+    .mockRejectedValueOnce(commitError)
+    .mockImplementationOnce(() => {
+      effects('commit')
+      return Promise.resolve({ revision: 10 })
+    })
+  const assertWorkspaceOwner = vi.fn()
+  Object.assign(sidecar, {
+    assertWorkspaceOwner,
+    listWorkspacesForTrustedOwner: vi
+      .fn()
+      .mockResolvedValueOnce({ snapshot: before })
+      .mockResolvedValueOnce({ snapshot: before })
+      .mockResolvedValueOnce({ snapshot: after }),
+    detachTerminal: effects.bind(null, 'detach terminal'),
+    rememberClosedTerminal: effects.bind(null, 'remember checkpoint')
+  })
+  sidecar.client = {
+    identify: vi.fn().mockResolvedValue({ idempotencyEpoch: randomUUID() }),
+    stateSnapshot: vi.fn().mockResolvedValue({ snapshot: { workspaceSelection: [selected.id] } }),
+    listWorkspaces: vi.fn().mockResolvedValue({ snapshot: before }),
+    closeSelectedWorkspaces
+  } as unknown as NodeSidecar['client']
+  const browser = {
+    views: () => ({
+      destroySession: effects.bind(null, 'destroy browser'),
+      reconcileAuthoritativeSnapshot: effects.bind(null, 'reconcile')
+    }),
+    terminalDetached: effects.bind(null, 'notify terminal'),
+    browserDetached: effects.bind(null, 'notify browser')
+  } as never
+  const request = { expectedRevision: before.revision, idempotencyKey: randomUUID() }
+
+  const invoke = () =>
+    sidecar.invokeDesktopCore(
+      windowId,
+      DESKTOP_IPC.workspaceCloseSelected,
+      [request],
+      vi.fn(),
+      browser
+    )
+  await expect(invoke()).rejects.toBe(commitError)
+  expect(effects).not.toHaveBeenCalled()
+
+  await expect(invoke()).resolves.toEqual({
+    handled: true,
+    value: { revision: after.revision, snapshot: after }
+  })
+  expect(assertWorkspaceOwner.mock.calls).toEqual([
+    [windowId, selected.id],
+    [windowId, selected.id]
+  ])
+  expect(effects.mock.calls).toEqual([
+    ['commit'],
+    ['detach terminal', terminalId],
+    ['remember checkpoint', windowId, terminalId],
+    ['notify terminal', terminalId],
+    ['destroy browser', { browserSessionId }],
+    ['notify browser', browserSessionId],
+    ['reconcile', after, false]
+  ])
+})
+
 it('retires resources removed by a committed pane close, and leaves them on failure', async () => {
   const sidecar = Object.create(NodeSidecar.prototype) as NodeSidecar
   const windowId = randomUUID()

@@ -191,7 +191,8 @@ import {
   type WindowFocusParams,
   type WorkspaceListResult,
   type MutationResult,
-  type DomainEventMessage
+  type DomainEventMessage,
+  type ApplicationSnapshotMessage
 } from '@agent-workspace/protocol-client'
 import { resolveWorkspaceRuntimeMetadata } from './workspace-runtime-metadata'
 import { atomicWriteSavedLayout, constrainSidebarWidth, readSavedLayout } from './desktop-ipc'
@@ -2687,16 +2688,7 @@ export class NodeSidecar {
             this.client.closeWorkspace({ ...request, ...identity })
           )
           for (const tab of closing.tabs) {
-            if (tab.content.kind === 'terminal' && tab.content.runtimeSessionId) {
-              this.detachTerminal(tab.content.runtimeSessionId)
-              this.rememberClosedTerminal(windowId, tab.content.runtimeSessionId)
-              browser?.terminalDetached(tab.content.runtimeSessionId)
-            } else if (tab.content.kind === 'browser') {
-              browser?.views().destroySession({
-                browserSessionId: tab.content.state.browserSessionId
-              })
-              browser?.browserDetached(tab.content.state.browserSessionId)
-            }
+            this.retireClosedTab(windowId, tab.content, browser)
           }
           browser?.views().reconcileAuthoritativeSnapshot(result.snapshot, false)
           return { handled: true, value: result }
@@ -2717,16 +2709,7 @@ export class NodeSidecar {
           )
           for (const workspace of closing) {
             for (const tab of workspace.tabs) {
-              if (tab.content.kind === 'terminal' && tab.content.runtimeSessionId) {
-                this.detachTerminal(tab.content.runtimeSessionId)
-                this.rememberClosedTerminal(windowId, tab.content.runtimeSessionId)
-                browser?.terminalDetached(tab.content.runtimeSessionId)
-              } else if (tab.content.kind === 'browser') {
-                browser?.views().destroySession({
-                  browserSessionId: tab.content.state.browserSessionId
-                })
-                browser?.browserDetached(tab.content.state.browserSessionId)
-              }
+              this.retireClosedTab(windowId, tab.content, browser)
             }
           }
           browser?.views().reconcileAuthoritativeSnapshot(result.snapshot, false)
@@ -2870,17 +2853,7 @@ export class NodeSidecar {
           const result = await mutation((identity) =>
             this.client.closeTab({ ...params, ...identity })
           )
-          if (tab.content.kind === 'terminal' && tab.content.runtimeSessionId) {
-            this.detachTerminal(tab.content.runtimeSessionId)
-            this.rememberClosedTerminal(windowId, tab.content.runtimeSessionId)
-            browser?.terminalDetached(tab.content.runtimeSessionId)
-          }
-          if (tab.content.kind === 'browser') {
-            browser
-              ?.views()
-              .destroySession({ browserSessionId: tab.content.state.browserSessionId })
-            browser?.browserDetached(tab.content.state.browserSessionId)
-          }
+          this.retireClosedTab(windowId, tab.content, browser)
           browser?.views().reconcileAuthoritativeSnapshot(result.snapshot, false)
           return { handled: true, value: result }
         }
@@ -2910,16 +2883,7 @@ export class NodeSidecar {
           )
           for (const tab of removed) {
             if (remaining.has(tab.id)) continue
-            if (tab.content.kind === 'terminal' && tab.content.runtimeSessionId) {
-              this.detachTerminal(tab.content.runtimeSessionId)
-              this.rememberClosedTerminal(windowId, tab.content.runtimeSessionId)
-              browser?.terminalDetached(tab.content.runtimeSessionId)
-            } else if (tab.content.kind === 'browser') {
-              browser
-                ?.views()
-                .destroySession({ browserSessionId: tab.content.state.browserSessionId })
-              browser?.browserDetached(tab.content.state.browserSessionId)
-            }
+            this.retireClosedTab(windowId, tab.content, browser)
           }
           browser?.views().reconcileAuthoritativeSnapshot(result.snapshot, false)
           return { handled: true, value: result }
@@ -3184,7 +3148,7 @@ export class NodeSidecar {
             })
           )
           if (result.outcome === 'resumed' && previousTerminalId) {
-            this.retireReplacedTerminal(windowId, previousTerminalId, browser)
+            this.retireTerminal(windowId, previousTerminalId, browser)
           }
           return {
             handled: true,
@@ -3221,7 +3185,7 @@ export class NodeSidecar {
             })
           )
           if (previousTerminalId) {
-            this.retireReplacedTerminal(windowId, previousTerminalId, browser)
+            this.retireTerminal(windowId, previousTerminalId, browser)
           }
           return {
             handled: true,
@@ -3840,7 +3804,24 @@ export class NodeSidecar {
     }
   }
 
-  private retireReplacedTerminal(
+  private retireClosedTab(
+    windowId: string,
+    content: ApplicationSnapshotMessage['workspaces'][number]['tabs'][number]['content'],
+    browser?: {
+      views(): BrowserViewManager
+      browserDetached(browserSessionId: string): void
+      terminalDetached(terminalId: string): void
+    }
+  ): void {
+    if (content.kind === 'terminal' && content.runtimeSessionId) {
+      this.retireTerminal(windowId, content.runtimeSessionId, browser)
+    } else if (content.kind === 'browser') {
+      browser?.views().destroySession({ browserSessionId: content.state.browserSessionId })
+      browser?.browserDetached(content.state.browserSessionId)
+    }
+  }
+
+  private retireTerminal(
     windowId: string,
     terminalId: string,
     browser?: { terminalDetached(terminalId: string): void }
