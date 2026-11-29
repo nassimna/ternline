@@ -405,6 +405,31 @@ describe('window state', () => {
     })
   })
 
+  it('retains geometry for a later flush when a background resize save rejects', async () => {
+    const fixture = windowFixture()
+    const updateWindowState = vi.fn(async ({ state: next }) => ({ state: next }))
+    updateWindowState.mockRejectedValueOnce(new Error('socket closed during resize'))
+    const controller = new WindowStateController(fixture.window, {
+      debounceMs: 0,
+      getDisplayMatching: () => ({ id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1080 } })
+    })
+    controller.setClient({ getWindowState: vi.fn(), updateWindowState }, state)
+
+    const bounds = { x: 510, y: 290, width: 1110, height: 730 }
+    fixture.setBounds(bounds)
+    fixture.emit('resize')
+    // Let the debounce callback and Node's unhandled-rejection checkpoint run before flushing.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(updateWindowState).toHaveBeenCalledTimes(1)
+
+    await controller.flush()
+
+    expect(updateWindowState).toHaveBeenCalledTimes(2)
+    expect(updateWindowState).toHaveBeenLastCalledWith({
+      state: { ...state, ...bounds, revision: 5 }
+    })
+  })
+
   it('preserves a rejected update for a replacement client rebase', async () => {
     const fixture = windowFixture()
     let scheduled: (() => void) | undefined

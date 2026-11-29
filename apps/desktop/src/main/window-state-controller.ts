@@ -199,6 +199,8 @@ export class WindowStateController {
         this.persistenceQueued = false
         await this.persistLatest()
       })
+    // Observe background failures while keeping the original promise for flush().
+    void this.persistence.catch(() => undefined)
   }
 
   private async persistLatest(): Promise<void> {
