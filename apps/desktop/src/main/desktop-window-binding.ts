@@ -33,11 +33,8 @@ export class DesktopWindowBinding implements WindowRegistryBinding {
     browserViews: BrowserViewManager,
     dispose: () => Promise<void>
   ): void {
-    if (this.#disposed) throw new Error('Window binding is disposed')
-    if (this.#browserViews) throw new Error('Window renderer is already bound')
-    this.#browserViews = browserViews
+    this.#bindReady(browserViews, dispose)
     this.#client = client
-    this.#disposeReady = dispose
   }
 
   /** Bind a ready renderer after Node becomes its exclusive state owner. */
@@ -45,10 +42,14 @@ export class DesktopWindowBinding implements WindowRegistryBinding {
     browserViews: BrowserViewManager,
     dispose: () => Promise<void>
   ): void {
+    this.#bindReady(browserViews, dispose)
+    this.#nodeExclusive = true
+  }
+
+  #bindReady(browserViews: BrowserViewManager, dispose: () => Promise<void>): void {
     if (this.#disposed) throw new Error('Window binding is disposed')
     if (this.#browserViews) throw new Error('Window renderer is already bound')
     this.#browserViews = browserViews
-    this.#nodeExclusive = true
     this.#disposeReady = dispose
   }
 
