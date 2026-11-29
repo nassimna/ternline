@@ -30,9 +30,11 @@ it('carries owner frames through a real inherited child IPC pipe', async () => {
   const stream = createOwnerIpcStream(child)
   stream.on('error', () => {})
   try {
-    const response = once(stream, 'data')
-    stream.write(Buffer.from('private owner request'))
-    expect((await response)[0]).toEqual(Buffer.from('private owner request'))
+    for (const frame of [Buffer.from('private owner request'), Buffer.alloc(4_096, 0xa5)]) {
+      const response = once(stream, 'data')
+      stream.write(frame)
+      expect((await response)[0]).toEqual(frame)
+    }
   } finally {
     stream.destroy()
     const exited = once(child, 'exit')
@@ -40,6 +42,20 @@ it('carries owner frames through a real inherited child IPC pipe', async () => {
     await exited
   }
 }, 15_000)
+
+it.each([4_097, 4_099])('rejects an inbound owner frame of %i bytes', async (size) => {
+  const endpoint = Object.assign(new EventEmitter(), {
+    connected: true,
+    send: () => true
+  })
+  const stream = createOwnerIpcStream(endpoint)
+  const rejected = once(stream, 'error')
+  endpoint.emit('message', {
+    channel: 'agent-workspace-owner-v1',
+    frame: Buffer.alloc(size, 0xa5).toString('base64')
+  })
+  expect((await rejected)[0]).toHaveProperty('message', 'Invalid window owner IPC frame')
+})
 
 it('closes the owner transport on malformed messages and disconnect', async () => {
   const endpoint = Object.assign(new EventEmitter(), {
